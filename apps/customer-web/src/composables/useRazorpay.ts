@@ -6,6 +6,8 @@
 // Razorpay Checkout docs: https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/
 // Content from the Razorpay docs was rephrased for compliance.
 
+import { BRAND } from '@zolido/shared'
+
 const RAZORPAY_SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js'
 
 declare global {
@@ -92,7 +94,7 @@ export async function openRazorpayCheckout(args: OpenCheckoutArgs): Promise<Razo
       amount: order.amount,
       currency: order.currency,
       order_id: order.provider_order_id,
-      name: args.name || 'ZOLIDO',
+      name: args.name || BRAND,
       description: args.description,
       prefill: args.prefill,
       theme: { color: args.themeColor || '#1c1917' },

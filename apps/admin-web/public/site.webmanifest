@@ -1,7 +1,7 @@
 {
-  "name": "CARLITOS Admin Desk",
-  "short_name": "CARLITOS Admin",
-  "description": "CARLITOS Admin — manage sellers, catalog, orders and settlements.",
+  "name": "ZOLIDO Admin Desk",
+  "short_name": "ZOLIDO Admin",
+  "description": "ZOLIDO Admin — manage sellers, catalog, orders and settlements.",
   "icons": [
     {
       "src": "/admin/web-app-manifest-192x192.png",

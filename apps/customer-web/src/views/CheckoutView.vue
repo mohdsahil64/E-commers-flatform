@@ -8,7 +8,7 @@ import {
 } from 'lucide-vue-next'
 import type { Address, Coupon } from '@zolido/types'
 import { customer, MEDIA_BASE } from '@/api'
-import { formatINR, extractApiError, resolveMediaUrl } from '@zolido/shared'
+import { formatINR, extractApiError, resolveMediaUrl, BRAND } from '@zolido/shared'
 import { INDIA_STATES, DEFAULT_COUNTRY } from '@/constants/india'
 import { useCartStore } from '@/stores/cart'
 import { useToastStore } from '@/stores/toast'
@@ -253,7 +253,7 @@ async function placeOrder() {
         if (isRazorpay) {
           const result = await openRazorpayCheckout({
             order: gw,
-            name: 'ZOLIDO',
+            name: BRAND,
             description: `Order ${order.order_number || order.id}`,
             prefill: {
               name: authStore.user?.full_name || '',

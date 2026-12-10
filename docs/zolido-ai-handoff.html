@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zolido Project Summary</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f0f; color: #e5e5e5; min-height: 100vh; padding: 24px 16px; }
+  .container { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #888; margin-bottom: 24px; }
+  .copy-btn {
+    display: flex; align-items: center; gap: 8px;
+    background: #1a1a1a; border: 1px solid #333; color: #fff;
+    padding: 10px 18px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    cursor: pointer; margin-bottom: 20px; transition: all 0.2s;
+  }
+  .copy-btn:hover { background: #252525; border-color: #555; }
+  .copy-btn.copied { background: #0d2e1a; border-color: #22c55e; color: #22c55e; }
+  .copy-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .content-box {
+    background: #141414; border: 1px solid #2a2a2a; border-radius: 12px;
+    padding: 24px; font-size: 13.5px; line-height: 1.75; color: #ccc;
+    white-space: pre-wrap; font-family: inherit; max-height: 70vh; overflow-y: auto;
+  }
+  .content-box h2 { color: #fff; font-size: 15px; margin: 20px 0 8px; border-bottom: 1px solid #2a2a2a; padding-bottom: 6px; }
+  .content-box h2:first-child { margin-top: 0; }
+  .content-box ul { padding-left: 20px; margin: 6px 0; }
+  .content-box li { margin: 4px 0; }
+  .content-box code { background: #1f1f1f; border: 1px solid #333; padding: 1px 6px; border-radius: 4px; font-family: 'Fira Code', monospace; font-size: 12px; color: #e2b96f; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Zolido Project — AI Handoff Summary</h1>
+  <p class="subtitle">Copy this and paste to any AI to continue work</p>
+
+  <button class="copy-btn" onclick="copyText()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="9" y="9" width="13" height="13" rx="2"/>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+    </svg>
+    <span id="btn-text">Copy Full Summary</span>
+  </button>
+
+  <div class="content-box" id="summary-content">
+## PROJECT: ZOLIDO
+Multi-vendor fashion e-commerce marketplace (rebranded from CARLITOS).
+Repo: https://github.com/mohdsahil64/E-commers-flatform
+Live: https://zolido.in
+VPS path: /www/wwwroot/carlitos
+Panel: aaPanel
+
+## TECH STACK
+- Backend: Go (Fiber framework), PostgreSQL, Redis
+- Frontend: Vue 3, TypeScript, Vite, Tailwind CSS, Pinia
+- 3 portals: customer (zolido.in), seller (/seller), admin (/admin)
+- Media: Cloudinary (cloud name: depjmtq3g)
+- Payments: Razorpay (live mode active)
+- Shipping: Shiprocket
+- Email: Brevo SMTP
+- SMS: apihome.in (currently log mode)
+- Process manager: systemd (service: zolido-api)
+- Web server: Nginx (aaPanel managed)
+
+## MONOREPO STRUCTURE
+/
+├── apps/
+│   ├── customer-web/   # Vue 3, port 5173, base path /
+│   ├── seller-web/     # Vue 3, port 5174, base path /seller/
+│   └── admin-web/      # Vue 3, port 5175, base path /admin/
+├── backend/
+│   ├── cmd/api         # main binary
+│   ├── cmd/migrate     # DB migrations
+│   ├── cmd/seed        # seed data
+│   └── internal/       # all business logic modules
+├── packages/
+│   ├── @zolido/types
+│   ├── @zolido/shared
+│   └── @zolido/api-client
+├── deploy.sh           # one-command VPS deploy
+└── infrastructure/nginx/
+
+## VPS DEPLOY COMMANDS
+# After `git push origin main` from Mac:
+ssh into VPS → cd /www/wwwroot/carlitos → deploy
+# If git conflict: git stash → deploy
+# After migrations: cd backend && ./zolido-migrate up
+
+## BACKEND BUILD (VPS)
+cd /www/wwwroot/carlitos/backend
+go build -buildvcs=false -o zolido-api ./cmd/api
+go build -buildvcs=false -o zolido-migrate ./cmd/migrate
+systemctl restart zolido-api
+
+## FRONTEND BUILD (VPS)
+cd /www/wwwroot/carlitos
+npm install && npm run build:all
+# If ENOTDIR error on dist/.user.ini:
+chattr -i apps/*/dist/.user.ini 2>/dev/null
+rm -rf apps/customer-web/dist apps/seller-web/dist apps/admin-web/dist
+npm run build:all
+
+## NGINX CONFIG
+File: /www/server/panel/vhost/nginx/www.zolido.in.conf
+server_name: www.zolido.in zolido.in
+root: /www/wwwroot/carlitos/apps/customer-web/dist
+Proxy /api/ → 127.0.0.1:8080
+Alias /seller/ → apps/seller-web/dist/
+Alias /admin/ → apps/admin-web/dist/
+Reload: /www/server/nginx/sbin/nginx -s reload
+
+## DATABASE
+PostgreSQL local on VPS (127.0.0.1:5432)
+DB name: carlitos, User: carlitos (keep these, changing breaks VPS)
+Migrations: 0001-0032 (run: ./zolido-migrate up)
+Seed accounts: admin@zolido.local / Pass@123, seller@zolido.local / Pass@123
+Customer OTP test code: 123456
+
+## LOCAL BRANDING FIXES (DONE — push then rebuild VPS)
+1. site.webmanifest (customer / seller / admin) → name/short_name/description = ZOLIDO
+2. APP_NAME=ZOLIDO in .env + .env.example; .env.local.example header updated
+3. CheckoutView + useRazorpay use BRAND from @zolido/shared (no hardcoded name)
+4. Router / useSeo already set document.title with ZOLIDO (no CARLITOS in apps/)
+5. BrandLogo imports zolido-logo.png; ensure public/ + assets synced
+
+## STILL VPS-OPS ONLY
+- Browser still shows CARLITOS until fresh dist on VPS:
+  chattr -i apps/*/dist/.user.ini 2>/dev/null
+  rm -rf apps/customer-web/dist apps/seller-web/dist apps/admin-web/dist
+  git pull && npm run build:all
+- Ensure apps/*/public/zolido-logo.png exists after pull
+- Razorpay Dashboard business name may still say CARLITOS (account setting, not code)
+- Never change POSTGRES_USER/DB on VPS
+
+## COMPLETED FEATURES
+- Full rebrand CARLITOS → ZOLIDO, carlitosfashion.com → zolido.in
+- Go module: github.com/zolido; packages @zolido/*
+- Settlements: 7-day hold, generate-all, payout boxes
+- Seller↔Admin support chat (WebSocket)
+- Cart: checkbox selection, partial checkout, wishlist
+- Product: low-stock ≤3, reviews modal, inventory new size
+- Env-aware config; legal pages; BUSINESS constant
+- Security: OTP/payment/coupon guards, rate limits, headers, Sentry
+- Customer + seller responsive (admin excluded); 404/offline/safe-area
+
+## ENV FILES
+Backend .env on VPS: /www/wwwroot/carlitos/.env
+Frontend: apps/*/ .env (VITE_API_BASE_URL=/api/v1)
+Local: .env.local (not committed)
+Never change POSTGRES_USER/DB on VPS
+
+## LOCAL DEV
+Mac path: /Users/sahilibrahimm/Desktop/Arsh-Project
+Postgres.app on Mac
+psql DSN: postgres://zolido:zolido_secret@localhost:5432/zolido
+Go build: export GOCACHE=/tmp/zolido-gocache && go build -buildvcs=false ./...
+Type-check: npx vue-tsc --noEmit (in each app folder)
+  </div>
+</div>
+
+<script>
+function copyText() {
+  const content = document.getElementById('summary-content').innerText;
+  navigator.clipboard.writeText(content).then(() => {
+    const btn = document.querySelector('.copy-btn');
+    const text = document.getElementById('btn-text');
+    btn.classList.add('copied');
+    text.textContent = 'Copied!';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      text.textContent = 'Copy Full Summary';
+    }, 2000);
+  });
+}
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 {
-  "name": "CARLITOS Seller Desk",
-  "short_name": "CARLITOS Seller",
-  "description": "Sell on CARLITOS — manage products, orders, shipments and settlements.",
+  "name": "ZOLIDO Seller Desk",
+  "short_name": "ZOLIDO Seller",
+  "description": "Sell on ZOLIDO — manage products, orders, shipments and settlements.",
   "icons": [
     {
       "src": "/seller/web-app-manifest-192x192.png",
@@ -16,8 +16,8 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#ffffff",
-  "background_color": "#ffffff",
+  "theme_color": "#fafafa",
+  "background_color": "#fafafa",
   "display": "standalone",
   "start_url": "/seller/"
 }
