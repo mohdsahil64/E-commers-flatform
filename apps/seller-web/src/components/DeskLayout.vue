@@ -41,7 +41,7 @@ async function logout() {
 </script>
 
 <template>
-  <div class="flex min-h-screen w-full max-w-full overflow-x-hidden">
+  <div class="flex min-h-screen w-full max-w-full">
 
     <!-- ── OVERLAY (mobile) ──────────────────────────────── -->
     <transition name="overlay">
@@ -56,7 +56,7 @@ async function logout() {
     <!-- ── SIDEBAR ───────────────────────────────────────── -->
     <aside
       :class="[
-        'fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-stone-200 bg-white transition-transform duration-250 lg:static lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex w-[min(15rem,85vw)] flex-col border-r border-stone-200 bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-transform duration-250 lg:static lg:w-60 lg:translate-x-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       ]"
       role="navigation"
@@ -64,7 +64,7 @@ async function logout() {
     >
       <!-- Logo -->
       <div class="flex items-center justify-between border-b border-stone-200 px-5 py-4">
-        <BrandLogo :height="26" label />
+        <BrandLogo :height="36" label />
         <button class="rounded p-1 text-stone-400 hover:bg-stone-50 lg:hidden" @click="sidebarOpen = false" aria-label="Close menu">
           <X :size="18" />
         </button>
@@ -122,7 +122,7 @@ async function logout() {
     <!-- ── MAIN CONTENT ──────────────────────────────────── -->
     <div class="flex flex-1 flex-col min-w-0">
       <!-- Mobile / tablet top bar -->
-      <header class="flex items-center gap-3 border-b border-stone-200 bg-white px-4 py-3 lg:hidden">
+      <header class="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 lg:hidden">
         <button
           class="shrink-0 rounded-md p-1.5 text-stone-600 hover:bg-stone-50"
           aria-label="Open menu"
@@ -130,17 +130,11 @@ async function logout() {
         >
           <Menu :size="22" />
         </button>
-        <div class="flex min-w-0 items-center gap-2.5">
-          <BrandLogo :height="34" />
-          <div class="min-w-0 border-l border-stone-200 pl-2.5">
-            <p class="truncate text-sm font-semibold leading-tight text-ink">ZOLIDO</p>
-            <p class="truncate text-xs leading-tight text-stone-400">Seller Dashboard</p>
-          </div>
-        </div>
+        <BrandLogo :height="40" label />
       </header>
 
       <!-- Page content -->
-      <main class="min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">
+      <main class="min-w-0 flex-1 overflow-x-auto p-3 sm:p-6 lg:overflow-x-visible lg:p-8">
         <slot />
       </main>
     </div>

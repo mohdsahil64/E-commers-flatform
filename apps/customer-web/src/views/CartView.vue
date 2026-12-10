@@ -317,7 +317,8 @@ watch(() => items.value.length, (n, prev) => {
           :disabled="!selectedLines.length"
           @click="goCheckout"
         >
-          {{ auth.isAuthenticated ? `Proceed to Checkout (${selectedCount})` : 'Login to Checkout' }}
+          <span class="sm:hidden">{{ auth.isAuthenticated ? `Checkout (${selectedCount})` : 'Login' }}</span>
+          <span class="hidden sm:inline">{{ auth.isAuthenticated ? `Proceed to Checkout (${selectedCount})` : 'Login to Checkout' }}</span>
         </button>
         <RouterLink to="/" class="mt-2 block text-center text-xs text-stone-500 hover:text-ink underline">
           Continue shopping

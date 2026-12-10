@@ -168,7 +168,7 @@ const memberSince = computed(() => {
       <!-- Toolbar -->
       <div class="mb-5 flex items-center justify-between">
         <p class="text-sm text-stone-500">{{ total }} products</p>
-        <select v-model="sort" class="select w-44" aria-label="Sort products">
+        <select v-model="sort" class="select w-full max-w-full xs:w-44" aria-label="Sort products">
           <option value="popularity">Most Popular</option>
           <option value="newest">Newest First</option>
           <option value="price_asc">Price: Low to High</option>

@@ -408,17 +408,17 @@ function closeAllReviews() { allReviewsOpen.value = false }
         </div>
 
         <!-- Actions -->
-        <div class="flex gap-3">
+        <div class="flex flex-wrap gap-2 sm:gap-3">
           <button
-            class="btn-ghost flex-1"
+            class="btn-ghost min-w-0 flex-1 basis-[calc(50%-0.5rem)] sm:basis-0"
             :disabled="addingCart || outOfStock || selectedOutOfStock"
             @click="addToCart(false)"
           >
-            <ShoppingBag :size="16" />
-            {{ outOfStock ? 'Out of Stock' : (addingCart ? 'Adding…' : 'Add to Bag') }}
+            <ShoppingBag :size="16" class="shrink-0" />
+            <span class="truncate">{{ outOfStock ? 'Out of Stock' : (addingCart ? 'Adding…' : 'Add to Bag') }}</span>
           </button>
           <button
-            class="btn-primary flex-1"
+            class="btn-primary min-w-0 flex-1 basis-[calc(50%-0.5rem)] sm:basis-0"
             :disabled="addingCart || outOfStock || selectedOutOfStock"
             @click="addToCart(true)"
           >

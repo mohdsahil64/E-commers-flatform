@@ -10,7 +10,7 @@ const iconFor = (t: string) => (t === 'success' ? CheckCircle : t === 'error' ? 
 <template>
   <!-- Fixed toast stack. Sits above bottom nav on mobile, top-right on desktop. -->
   <div
-    class="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 sm:inset-x-auto sm:right-6 sm:top-6 sm:bottom-auto sm:items-end"
+    class="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 md:inset-x-auto md:bottom-auto md:right-6 md:top-6 md:items-end"
     role="status"
     aria-live="polite"
   >

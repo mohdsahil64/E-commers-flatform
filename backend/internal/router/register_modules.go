@@ -11,7 +11,6 @@ import (
 
 	"github.com/zolido/backend/internal/app"
 	"github.com/zolido/backend/internal/audit"
-	"github.com/zolido/backend/internal/httpx"
 	"github.com/zolido/backend/internal/auth"
 	"github.com/zolido/backend/internal/cart"
 	"github.com/zolido/backend/internal/catalog"
@@ -19,6 +18,7 @@ import (
 	"github.com/zolido/backend/internal/customers"
 	"github.com/zolido/backend/internal/emailtpl"
 	"github.com/zolido/backend/internal/fulfillment"
+	"github.com/zolido/backend/internal/httpx"
 	"github.com/zolido/backend/internal/inventory"
 	"github.com/zolido/backend/internal/merchandising"
 	"github.com/zolido/backend/internal/notifications"
@@ -321,7 +321,11 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 
 	couponHandler := coupons.NewHandler(couponService)
 
-	customerGrp := v1.Group("/customer", customerAuth, auth.AccountStatusGuard(authRepo))
+	customerGrp := v1.Group("/customer",
+		// Bot/flood shield on every authenticated portal (JWT still required
+		// by customerAuth below; this only caps request volume).
+		httpx.IPLimiter(300, time.Minute, "Too many requests. Please slow down."),
+		customerAuth, auth.AccountStatusGuard(authRepo))
 	customers.NewHandler(custService).RegisterCustomer(customerGrp)
 	cart.NewHandler(cartRepo).Register(customerGrp)
 	couponHandler.RegisterCustomer(customerGrp, func(c *fiber.Ctx) (string, error) {
@@ -336,7 +340,9 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	notifications.NewHandler(notifStore).Register(customerGrp)
 	uploadHandler.Register(customerGrp)
 
-	seller.Use(sellerAuth, auth.AccountStatusGuard(authRepo))
+	seller.Use(
+		httpx.IPLimiter(200, time.Minute, "Too many requests. Please slow down."),
+		sellerAuth, auth.AccountStatusGuard(authRepo))
 	sellers.NewHandler(sellerService).RegisterSeller(seller)
 	catalog.NewHandler(catalogService, sellerRepo).RegisterSeller(seller)
 	orders.NewHandler(orderService, sellerRepo).RegisterSeller(seller)
@@ -348,7 +354,9 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	notifications.NewHandler(notifStore).Register(seller)
 	uploadHandler.Register(seller)
 
-	admin.Use(adminAuth)
+	admin.Use(
+		httpx.IPLimiter(120, time.Minute, "Too many requests."),
+		adminAuth)
 	// Server-side authority for every admin call: re-checks the account is
 	// still active and swaps in its LIVE roles/permissions (never trusts the
 	// client-held token's copy). Individual routes then require a permission.

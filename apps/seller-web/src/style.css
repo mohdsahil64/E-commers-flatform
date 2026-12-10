@@ -15,29 +15,36 @@
 
 html, body {
   width: 100%;
-  max-width: 100%;
-  overflow-x: hidden;
+  max-width: 100vw;
+  overflow-x: clip;
+  background-color: #fafafa; /* fills iOS notch / overscroll with desk colour */
 }
 
 body {
   @apply bg-stone-50 text-ink antialiased;
   font-family: 'Inter', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 #app {
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  min-width: 0;
 }
 
-/* ─── Typography Scale ──────────────────────────────────────────── */
-.text-display   { @apply text-3xl font-semibold tracking-tight; }
-.text-h1        { @apply text-2xl font-semibold; }
-.text-h2        { @apply text-xl font-semibold; }
-.text-h3        { @apply text-lg font-semibold; }
-.text-h4        { @apply text-base font-semibold; }
+img, video, canvas, svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ─── Typography Scale (fluid) ──────────────────────────────────── */
+.text-display   { @apply text-2xl sm:text-3xl font-semibold tracking-tight; }
+.text-h1        { @apply text-xl sm:text-2xl font-semibold; }
+.text-h2        { @apply text-lg sm:text-xl font-semibold; }
+.text-h3        { @apply text-base sm:text-lg font-semibold; }
+.text-h4        { @apply text-sm sm:text-base font-semibold; }
 .text-body      { @apply text-sm leading-relaxed; }
 .text-body-sm   { @apply text-xs leading-relaxed; }
 .text-caption   { @apply text-xs text-stone-500; }

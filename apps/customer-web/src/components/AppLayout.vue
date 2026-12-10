@@ -27,9 +27,9 @@ const profileOpen = ref(false)
 const cartCount = computed(() => cart.count)
 const wishlistCount = computed(() => wishlist.count)
 
-// The mobile bottom nav only appears on the home page (per product decision) so
-// deeper pages get the full viewport without a persistent bar.
-const showBottomNav = computed(() => route.name === 'home')
+// Persistent mobile bottom nav on storefront pages (hidden on checkout so the
+// pay CTA isn't covered). Admin is a separate app and is untouched.
+const showBottomNav = computed(() => route.name !== 'checkout')
 
 onMounted(() => { if (store.isAuthenticated) { cart.refresh(); wishlist.refresh() } })
 watch(() => store.isAuthenticated, (v) => { if (v) { cart.refresh(); wishlist.refresh() } })
@@ -66,20 +66,20 @@ async function logout() {
 </script>
 
 <template>
-  <div class="flex min-h-screen w-full max-w-full flex-col overflow-x-hidden">
+  <div class="flex min-h-screen w-full max-w-full flex-col">
 
     <!-- ── HEADER ─────────────────────────────────────────────── -->
-    <header class="sticky top-0 z-30 border-b border-stone-200 bg-white/98 backdrop-blur-sm">
+    <header class="sticky top-0 z-30 border-b border-stone-200 bg-white/98 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
 
       <!-- Top row: logo + (desktop nav) + cart -->
-      <div class="mx-auto flex w-full min-w-0 max-w-7xl items-center gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+      <div class="mx-auto flex w-full min-w-0 max-w-7xl items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8">
 
-        <!-- Logo + wordmark (left-aligned on mobile; no hamburger) -->
-        <BrandLogo size="sm" class="md:hidden" />
+        <!-- Full brand mark (crest + ZOLIDO + crown) — left-aligned on mobile -->
+        <BrandLogo size="sm" class="min-w-0 shrink md:hidden" />
         <BrandLogo size="md" class="hidden md:inline-flex" />
 
         <!-- Right icons -->
-        <div class="ml-auto flex items-center gap-1">
+        <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
 
           <!-- Search (opens dedicated search page) -->
           <RouterLink
@@ -187,14 +187,14 @@ async function logout() {
         </div>
       </div>
 
-      <!-- Desktop gender nav bar -->
+      <!-- Desktop / tablet category nav — scrolls instead of overflowing -->
       <nav class="hidden border-t border-stone-100 md:block" aria-label="Category navigation">
-        <div class="mx-auto flex max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
+        <div class="mx-auto flex max-w-7xl items-center gap-4 overflow-x-auto px-4 scrollbar-hide sm:gap-6 sm:px-6 lg:px-8">
           <RouterLink
             v-for="item in navItems"
             :key="item.to"
             :to="item.to"
-            class="border-b-2 border-transparent py-2.5 text-sm text-stone-600 transition-colors hover:text-accent"
+            class="shrink-0 border-b-2 border-transparent py-2.5 text-sm text-stone-600 transition-colors hover:text-accent"
             :active-class="item.to === '/' ? '' : 'border-accent text-accent font-medium'"
             :exact-active-class="item.to === '/' ? 'border-accent text-accent font-medium' : ''"
           >
@@ -206,13 +206,13 @@ async function logout() {
 
     <!-- ── MAIN ───────────────────────────────────────────────── -->
     <main
-      class="mx-auto w-full min-w-0 max-w-7xl flex-1 overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8"
-      :class="showBottomNav ? 'pb-20 md:pb-6' : 'pb-6'"
+      class="mx-auto w-full min-w-0 max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8"
+      :class="showBottomNav ? 'pb-24 md:pb-6' : 'pb-6'"
     >
       <slot />
     </main>
 
-    <!-- ── MOBILE BOTTOM NAV (home only) — icons only ── -->
+    <!-- ── MOBILE BOTTOM NAV — icons only ── -->
     <nav
       v-if="showBottomNav"
       class="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-5 items-stretch border-t border-stone-200 bg-white/98 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm md:hidden"
@@ -304,7 +304,7 @@ async function logout() {
 
         <div class="mt-8 flex flex-col items-start justify-between gap-4 border-t border-stone-200 pt-6 sm:flex-row sm:items-center">
           <p class="text-xs text-stone-400">© {{ new Date().getFullYear() }} {{ BRAND }}. All rights reserved.</p>
-          <div class="flex gap-4">
+          <div class="flex flex-wrap gap-x-4 gap-y-2">
             <RouterLink to="/privacy" class="text-xs text-stone-500 hover:text-ink">Privacy Policy</RouterLink>
             <RouterLink to="/terms" class="text-xs text-stone-500 hover:text-ink">Terms &amp; Conditions</RouterLink>
             <RouterLink to="/refund" class="text-xs text-stone-500 hover:text-ink">Cancellation &amp; Refund</RouterLink>

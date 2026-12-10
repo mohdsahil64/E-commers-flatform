@@ -229,8 +229,30 @@ async function saveSize(v: Variant) {
       <RouterLink v-if="!products.length" to="/products" class="btn-ghost btn-sm mt-4">Go to Products</RouterLink>
     </div>
 
-    <!-- Slidable table: full product name + stock + update -->
-    <div v-else class="table-wrap">
+    <!-- Mobile cards -->
+    <div v-else class="space-y-2.5 md:hidden">
+      <div v-for="p in filtered" :key="p.id" class="card flex gap-3 p-3">
+        <div class="h-14 w-12 shrink-0 overflow-hidden rounded-md border border-stone-100 bg-stone-50">
+          <img v-if="firstImage(p)" :src="firstImage(p)" :alt="p.title" class="h-full w-full object-cover" />
+          <div v-else class="flex h-full w-full items-center justify-center"><Boxes :size="14" class="text-stone-300" /></div>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="line-clamp-2 text-sm font-medium text-ink">{{ p.title }}</p>
+          <p class="mt-0.5 text-xs text-stone-400">{{ p.brand_name || '—' }}</p>
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-sm">
+              <span class="font-semibold">{{ priceOf(p) > 0 ? formatINR(priceOf(p)) : '—' }}</span>
+              <span v-if="stockOf(p) <= 0" class="badge-red">Out of stock</span>
+              <span v-else :class="['text-xs font-semibold', stockClass(stockOf(p))]">{{ stockOf(p) }} pcs</span>
+            </div>
+            <button class="btn-ghost btn-sm" @click="openStock(p)">Update</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Desktop table -->
+    <div v-if="!loading && filtered.length" class="table-wrap hidden md:block">
       <table class="table min-w-[560px]">
         <thead>
           <tr>
@@ -243,14 +265,14 @@ async function saveSize(v: Variant) {
         <tbody>
           <tr v-for="p in filtered" :key="p.id">
             <td>
-              <div class="flex items-center gap-2.5">
+              <div class="flex min-w-0 items-center gap-2.5">
                 <div class="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-stone-100 bg-stone-50">
                   <img v-if="firstImage(p)" :src="firstImage(p)" :alt="p.title" class="h-full w-full object-cover" />
                   <div v-else class="flex h-full w-full items-center justify-center"><Boxes :size="14" class="text-stone-300" /></div>
                 </div>
-                <div class="whitespace-nowrap">
-                  <p class="font-medium text-ink">{{ p.title }}</p>
-                  <p class="text-xs text-stone-400">{{ p.brand_name || '—' }}</p>
+                <div class="min-w-0">
+                  <p class="truncate font-medium text-ink">{{ p.title }}</p>
+                  <p class="truncate text-xs text-stone-400">{{ p.brand_name || '—' }}</p>
                 </div>
               </div>
             </td>

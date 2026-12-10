@@ -1,17 +1,16 @@
 <script setup lang="ts">
-// Reusable ZOLIDO logo. Import the asset through Vite so it is hashed and
-// always bundled correctly regardless of the base path. Use anywhere:
-//   <BrandLogo :height="32" />                      full logo
-//   <BrandLogo :height="28" theme="light" label />  logo + "Seller Desk" caption
+// Canonical brand mark: apps/zolido-logo.png (copied into src/assets).
+//   <BrandLogo :height="32" />
+//   <BrandLogo :height="28" theme="light" label />  logo + "Seller Desk"
 import logoUrl from '@/assets/zolido-logo.png'
 import { BRAND } from '@zolido/shared'
 
 withDefaults(defineProps<{
-  height?: number          // rendered logo height in px
-  label?: boolean          // show the "Seller Desk" caption next to the mark
-  theme?: 'dark' | 'light' // caption color: dark text (default) or light (on dark bg)
+  height?: number
+  label?: boolean
+  theme?: 'dark' | 'light'
 }>(), {
-  height: 32,
+  height: 36,
   label: false,
   theme: 'dark',
 })
@@ -23,7 +22,7 @@ withDefaults(defineProps<{
       :src="logoUrl"
       :alt="BRAND"
       :style="{ height: height + 'px' }"
-      class="w-auto object-contain"
+      class="w-auto max-w-[10rem] object-contain object-left"
       draggable="false"
     />
     <span

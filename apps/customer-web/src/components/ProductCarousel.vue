@@ -42,7 +42,7 @@ onUnmounted(() => window.removeEventListener('resize', updateArrows))
     <button
       v-if="canLeft"
       type="button"
-      class="absolute -left-3 top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-stone-200 bg-white text-ink shadow-md transition-colors hover:bg-stone-50 md:flex"
+      class="absolute left-1 top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-stone-200 bg-white/95 text-ink shadow-md transition-colors hover:bg-stone-50 md:flex"
       aria-label="Scroll left"
       @click="scrollByPage(-1)"
     >
@@ -53,7 +53,7 @@ onUnmounted(() => window.removeEventListener('resize', updateArrows))
     <button
       v-if="canRight"
       type="button"
-      class="absolute -right-3 top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-stone-200 bg-white text-ink shadow-md transition-colors hover:bg-stone-50 md:flex"
+      class="absolute right-1 top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-stone-200 bg-white/95 text-ink shadow-md transition-colors hover:bg-stone-50 md:flex"
       aria-label="Scroll right"
       @click="scrollByPage(1)"
     >
@@ -106,21 +106,22 @@ onUnmounted(() => window.removeEventListener('resize', updateArrows))
   display: none;
 }
 
-/* Card width per breakpoint — smaller cards on larger screens so more show at
-   once (2.2 visible on mobile → up to ~6 on wide desktop). */
+/* Fluid card widths that stay inside padded parents / drawers. */
 .carousel-item {
-  width: 44%;
+  width: min(44%, 11.5rem);
+  min-width: 8.5rem;
+  max-width: 14rem;
 }
 @media (min-width: 480px) {
-  .carousel-item { width: 30%; }
+  .carousel-item { width: min(30%, 12rem); }
 }
 @media (min-width: 768px) {
-  .carousel-item { width: 22%; }
+  .carousel-item { width: min(22%, 13rem); min-width: 10rem; }
 }
 @media (min-width: 1024px) {
-  .carousel-item { width: 18%; }
+  .carousel-item { width: min(18%, 14rem); }
 }
 @media (min-width: 1280px) {
-  .carousel-item { width: 15.5%; }
+  .carousel-item { width: min(15.5%, 14rem); }
 }
 </style>

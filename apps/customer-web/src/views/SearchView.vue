@@ -186,7 +186,7 @@ watch(() => route.query.q, (q) => {
     <!-- Results -->
     <div class="mt-6">
       <!-- Loading -->
-      <div v-if="loading" class="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+      <div v-if="loading" class="grid grid-cols-2 gap-2.5 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
         <div v-for="i in 12" :key="i" class="overflow-hidden rounded-lg border border-stone-200">
           <div class="skeleton aspect-[3/4] w-full" />
           <div class="space-y-2 p-2"><div class="skeleton h-3 w-1/2 rounded" /><div class="skeleton h-3 w-3/4 rounded" /></div>
@@ -197,7 +197,7 @@ watch(() => route.query.q, (q) => {
       <template v-else-if="searched">
         <div v-if="results.length" class="space-y-4">
           <p class="text-sm text-stone-500">{{ results.length }} result{{ results.length > 1 ? 's' : '' }} for "<span class="font-medium text-ink">{{ query }}</span>"</p>
-          <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+          <div class="grid grid-cols-2 gap-2.5 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
             <ProductCard v-for="p in results" :key="p.product_id" :product="p" compact />
           </div>
         </div>
@@ -227,7 +227,7 @@ watch(() => route.query.q, (q) => {
           <p class="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-stone-400">
             <TrendingUp :size="14" /> Popular right now
           </p>
-          <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+          <div class="grid grid-cols-2 gap-2.5 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
             <ProductCard v-for="p in popular" :key="p.product_id" :product="p" compact />
           </div>
         </div>

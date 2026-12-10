@@ -133,25 +133,25 @@ function statusClass(s: string) {
       <!-- Actions: Add Product + View Orders. On mobile they stretch edge to
            edge (one hugging the left, one the right); auto width on desktop.
            Add Product is gated (disabled) until the store is approved. -->
-      <div class="flex w-full items-center gap-3 sm:w-auto">
-        <RouterLink v-if="isApproved" to="/products/new" class="btn-primary flex-1 sm:flex-none">
-          <Package :size="15" /> Add Product
+      <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
+        <RouterLink v-if="isApproved" to="/products/new" class="btn-primary min-w-0 flex-1 sm:flex-none">
+          <Package :size="15" class="shrink-0" /> <span class="truncate">Add Product</span>
         </RouterLink>
         <button
           v-else
           type="button"
-          class="btn-primary flex-1 sm:flex-none"
+          class="btn-primary min-w-0 flex-1 sm:flex-none"
           disabled
           title="Your store must be approved before you can add products"
         >
-          <Package :size="15" /> Add Product
+          <Package :size="15" class="shrink-0" /> <span class="truncate">Add Product</span>
         </button>
 
-        <RouterLink to="/orders" class="btn-ghost flex-1 sm:flex-none">
-          <ShoppingCart :size="15" /> View Orders
+        <RouterLink to="/orders" class="btn-ghost min-w-0 flex-1 sm:flex-none">
+          <ShoppingCart :size="15" class="shrink-0" /> <span class="truncate">Orders</span>
         </RouterLink>
 
-        <RouterLink v-if="isPendingOnboarding || canResubmit" to="/onboarding" class="btn-ghost flex-1 sm:flex-none">
+        <RouterLink v-if="isPendingOnboarding || canResubmit" to="/onboarding" class="btn-ghost w-full sm:w-auto sm:flex-none">
           Onboarding
         </RouterLink>
       </div>
@@ -337,10 +337,27 @@ function statusClass(s: string) {
         <p class="mt-1 text-xs text-stone-500">Orders will appear here when customers purchase your products.</p>
       </div>
 
-      <!-- Table: scrolls horizontally on small screens so every column (Order ID,
-           Date, Items, Amount, Status, action) stays on one line instead of
-           wrapping onto multiple rows. Swipe sideways to see the rest. -->
-      <div v-else class="table-wrap">
+      <!-- Mobile cards -->
+      <div v-else class="space-y-2.5 md:hidden">
+        <RouterLink
+          v-for="o in recentOrders"
+          :key="o.id"
+          :to="`/orders/${o.id}`"
+          class="card flex items-center justify-between gap-3 p-3"
+        >
+          <div class="min-w-0">
+            <p class="truncate text-sm font-medium text-ink">{{ o.order_number }}</p>
+            <p class="mt-0.5 text-xs text-stone-500">{{ formatDate(o.placed_at || o.created_at) }} · {{ o.items?.length || 0 }} items</p>
+          </div>
+          <div class="shrink-0 text-right">
+            <p class="text-sm font-semibold">{{ formatINR(o.grand_total) }}</p>
+            <span :class="['badge mt-1', statusClass(o.status)]">{{ orderStatusLabel(o.status) }}</span>
+          </div>
+        </RouterLink>
+      </div>
+
+      <!-- Desktop table -->
+      <div v-if="!loading && orders.length" class="table-wrap hidden md:block">
         <table class="table min-w-[640px]">
           <thead>
             <tr>

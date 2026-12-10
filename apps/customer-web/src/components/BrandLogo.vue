@@ -1,21 +1,21 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 import { BRAND } from '@zolido/shared'
-// Vite-bundled asset (hashed) — avoids broken absolute /public imports.
+// Canonical brand mark: apps/zolido-logo.png (copied into src/assets).
 import logoUrl from '@/assets/zolido-logo.png'
 
-// Reusable ZOLIDO brand mark: gold crest image + gold "ZOLIDO" wordmark.
-// `size` controls height; `wordmark` toggles the text; `to` makes it a link.
+// Full logo already includes the Z crest + "ZOLIDO" wordmark + crown.
+// Keep `wordmark` off by default so text is not duplicated.
 withDefaults(defineProps<{ size?: 'sm' | 'md' | 'lg'; to?: string | null; wordmark?: boolean }>(), {
   size: 'md',
   to: '/',
-  wordmark: true,
+  wordmark: false,
 })
 
 const crest: Record<string, string> = {
-  sm: 'h-10',
-  md: 'h-12',
-  lg: 'h-20',
+  sm: 'h-9',
+  md: 'h-11',
+  lg: 'h-16',
 }
 const word: Record<string, string> = {
   sm: 'text-xl',
@@ -35,7 +35,7 @@ const word: Record<string, string> = {
       :src="logoUrl"
       :alt="BRAND"
       :class="crest[size]"
-      class="w-auto object-contain"
+      class="w-auto max-w-[9rem] object-contain object-left sm:max-w-none"
       draggable="false"
     />
     <span
@@ -47,7 +47,6 @@ const word: Record<string, string> = {
 </template>
 
 <style scoped>
-/* Premium gold gradient serif wordmark. */
 .brand-wordmark {
   font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
   font-feature-settings: 'liga' 1, 'kern' 1;
@@ -55,6 +54,6 @@ const word: Record<string, string> = {
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  color: #c9a227; /* fallback */
+  color: #c9a227;
 }
 </style>

@@ -261,9 +261,40 @@ function onSearch() {
       <RouterLink v-else-if="auth.isApproved" to="/products/new" class="btn-primary btn-sm mt-4">Add Product</RouterLink>
     </div>
 
-    <!-- Table: slides horizontally on small screens so every column stays on one
-         line (Product, Brand, Category, Price, Status, Updated, Actions). -->
-    <div v-else class="table-wrap">
+    <!-- Mobile cards -->
+    <div v-else class="space-y-2.5 md:hidden">
+      <div
+        v-for="p in visibleProducts"
+        :key="p.id"
+        class="card flex gap-3 p-3"
+      >
+        <div class="h-16 w-14 shrink-0 overflow-hidden rounded-md border border-stone-100 bg-stone-50">
+          <img v-if="firstImage(p)" :src="firstImage(p)" :alt="p.title" class="h-full w-full object-cover" />
+          <div v-else class="flex h-full w-full items-center justify-center"><Package :size="16" class="text-stone-300" /></div>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start justify-between gap-2">
+            <p class="line-clamp-2 text-sm font-medium text-ink">{{ p.title }}</p>
+            <span :class="['badge shrink-0', statusClass(p.status)]">{{ p.status.replace('_', ' ') }}</span>
+          </div>
+          <p class="mt-1 text-xs text-stone-500">{{ p.brand_name || '—' }} · {{ formatDate(p.created_at) }}</p>
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-semibold">{{ priceOf(p) > 0 ? formatINR(priceOf(p)) : '—' }}</p>
+            <div class="flex items-center gap-3">
+              <RouterLink :to="`/products/${p.id}/edit`" class="text-xs font-medium text-stone-600 hover:text-ink">Edit</RouterLink>
+              <button
+                v-if="p.status === 'draft' || p.status === 'rejected'"
+                class="text-xs font-medium text-emerald-600"
+                @click="submit(p.id)"
+              >Submit</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Desktop table -->
+    <div v-if="!loading && visibleProducts.length" class="table-wrap hidden md:block">
       <table class="table min-w-[760px]">
         <thead>
           <tr>
@@ -279,12 +310,12 @@ function onSearch() {
         <tbody>
           <tr v-for="p in visibleProducts" :key="p.id">
             <td>
-              <div class="flex items-center gap-2.5">
+              <div class="flex min-w-0 items-center gap-2.5">
                 <div class="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-stone-100 bg-stone-50">
                   <img v-if="firstImage(p)" :src="firstImage(p)" :alt="p.title" class="h-full w-full object-cover" />
                   <div v-else class="flex h-full w-full items-center justify-center"><Package :size="14" class="text-stone-300" /></div>
                 </div>
-                <p class="whitespace-nowrap font-medium text-ink">{{ p.title }}</p>
+                <p class="truncate font-medium text-ink">{{ p.title }}</p>
               </div>
             </td>
             <td class="whitespace-nowrap text-stone-500">{{ p.brand_name || '—' }}</td>

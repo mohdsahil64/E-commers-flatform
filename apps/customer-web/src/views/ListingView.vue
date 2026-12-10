@@ -183,7 +183,7 @@ const skeletonCards = Array.from({ length: PAGE_SIZE })
       <div class="flex items-center gap-2">
         <!-- Mobile filter toggle -->
         <button
-          class="btn-ghost btn-sm flex items-center gap-1.5 md:hidden"
+          class="btn-ghost btn-sm flex items-center gap-1.5 lg:hidden"
           @click="filterOpen = true"
           aria-label="Open filters"
         >
@@ -194,7 +194,7 @@ const skeletonCards = Array.from({ length: PAGE_SIZE })
         <div class="relative">
           <select
             v-model="sortVal"
-            class="select w-44 pr-8"
+            class="select w-full max-w-full pr-8 xs:w-44"
             aria-label="Sort by"
             @change="applyFilters"
           >
@@ -221,7 +221,7 @@ const skeletonCards = Array.from({ length: PAGE_SIZE })
     <div class="flex min-w-0 gap-6">
 
       <!-- ── DESKTOP FILTER SIDEBAR ─────────────────────── -->
-      <aside class="hidden w-56 shrink-0 md:block" aria-label="Filters">
+      <aside class="hidden w-52 shrink-0 lg:block lg:w-56" aria-label="Filters">
         <div class="space-y-5">
           <div class="flex items-center justify-between">
             <p class="text-sm font-semibold">Filters</p>

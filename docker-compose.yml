@@ -14,8 +14,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-zolido}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zolido_secret}
       POSTGRES_DB: ${POSTGRES_DB:-zolido}
+    # Bind to localhost only — the DB must never be reachable from the
+    # public internet. Vite dev servers on the host still reach it.
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -29,8 +31,9 @@ services:
     container_name: zolido_redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
+    # Localhost only — never expose Redis publicly.
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redisdata:/data
     healthcheck:
@@ -64,8 +67,9 @@ services:
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
       SMS_PROVIDER: ${SMS_PROVIDER:-log}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:5175}
+    # Localhost only — nginx proxies public 443 traffic to this.
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
       - mediadata:/data/media
 
