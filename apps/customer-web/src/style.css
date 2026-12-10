@@ -85,9 +85,9 @@ img, video, canvas, svg {
     @apply px-6 py-3 text-base;
   }
 
-  /* Inputs */
+  /* Inputs — text-base on phones so iOS Safari does not auto-zoom on focus */
   .input {
-    @apply w-full rounded-md border border-stone-300 bg-white px-3 py-2.5 text-sm text-ink placeholder:text-stone-400 outline-none transition-colors focus:border-ink focus:ring-1 focus:ring-ink disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-400;
+    @apply w-full rounded-md border border-stone-300 bg-white px-3 py-2.5 text-base sm:text-sm text-ink placeholder:text-stone-400 outline-none transition-colors focus:border-ink focus:ring-1 focus:ring-ink disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-400;
   }
   .input-error {
     @apply border-red-400 focus:border-red-500 focus:ring-red-500;
@@ -183,6 +183,18 @@ img, video, canvas, svg {
 :focus-visible {
   outline: 2px solid #111111;
   outline-offset: 2px;
+}
+
+/* ─── iOS/Android: prevent auto-zoom when keyboard opens ───────────
+   Safari zooms any focused field whose computed font-size is < 16px.
+   Apply on all narrow / touch viewports, including contenteditable. */
+@media screen and (max-width: 1024px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']),
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: 16px !important;
+  }
 }
 
 /* ─── Reduced motion ────────────────────────────────────────────── */

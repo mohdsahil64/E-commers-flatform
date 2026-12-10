@@ -407,10 +407,10 @@ function closeAllReviews() { allReviewsOpen.value = false }
           <p v-if="deliveryMsg" class="mt-1.5 text-xs text-stone-600">{{ deliveryMsg }}</p>
         </div>
 
-        <!-- Actions -->
-        <div class="flex flex-wrap gap-2 sm:gap-3">
+        <!-- Actions — always one row: Add to Bag | Buy Now | Wishlist -->
+        <div class="flex items-stretch gap-2 sm:gap-3">
           <button
-            class="btn-ghost min-w-0 flex-1 basis-[calc(50%-0.5rem)] sm:basis-0"
+            class="btn-ghost min-w-0 flex-1"
             :disabled="addingCart || outOfStock || selectedOutOfStock"
             @click="addToCart(false)"
           >
@@ -418,7 +418,7 @@ function closeAllReviews() { allReviewsOpen.value = false }
             <span class="truncate">{{ outOfStock ? 'Out of Stock' : (addingCart ? 'Adding…' : 'Add to Bag') }}</span>
           </button>
           <button
-            class="btn-primary min-w-0 flex-1 basis-[calc(50%-0.5rem)] sm:basis-0"
+            class="btn-primary min-w-0 flex-1"
             :disabled="addingCart || outOfStock || selectedOutOfStock"
             @click="addToCart(true)"
           >

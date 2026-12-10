@@ -4,7 +4,8 @@
 // Myntra/Flipkart show. The green circle pops in, the checkmark draws itself,
 // and a few confetti dots burst out. It is purely presentational; the parent
 // decides when to show it and where "View order" navigates.
-import { onMounted, onBeforeUnmount } from 'vue'
+import { watch, onBeforeUnmount } from 'vue'
+import { successHaptic } from '@/utils/haptics'
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -26,11 +27,18 @@ function clearTimer() {
   if (timer) { clearTimeout(timer); timer = null }
 }
 
-onMounted(() => {
-  if (props.show && props.autoDismissMs > 0) {
-    timer = setTimeout(() => emit('view'), props.autoDismissMs)
-  }
-})
+watch(
+  () => props.show,
+  (visible) => {
+    clearTimer()
+    if (!visible) return
+    successHaptic()
+    if (props.autoDismissMs > 0) {
+      timer = setTimeout(() => emit('view'), props.autoDismissMs)
+    }
+  },
+  { immediate: true },
+)
 
 onBeforeUnmount(clearTimer)
 

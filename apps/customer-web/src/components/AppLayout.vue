@@ -22,10 +22,24 @@ const router = useRouter()
 const route = useRoute()
 
 const profileOpen = ref(false)
+const headerQuery = ref('')
 
 // Cart + wishlist counts come from the unified stores (guest or server).
 const cartCount = computed(() => cart.count)
 const wishlistCount = computed(() => wishlist.count)
+
+function submitHeaderSearch() {
+  const q = headerQuery.value.trim()
+  router.push(q ? { path: '/search', query: { q } } : { path: '/search' })
+}
+
+watch(
+  () => route.query.q,
+  (q) => {
+    if (route.name === 'search' && typeof q === 'string') headerQuery.value = q
+  },
+  { immediate: true },
+)
 
 // Persistent mobile bottom nav on storefront pages (hidden on checkout so the
 // pay CTA isn't covered). Admin is a separate app and is untouched.
@@ -71,20 +85,41 @@ async function logout() {
     <!-- ── HEADER ─────────────────────────────────────────────── -->
     <header class="sticky top-0 z-30 border-b border-stone-200 bg-white/98 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
 
-      <!-- Top row: logo + (desktop nav) + cart -->
+      <!-- Top row: logo + search (mobile) + icons -->
       <div class="mx-auto flex w-full min-w-0 max-w-7xl items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8">
 
-        <!-- Full brand mark (crest + ZOLIDO + crown) — left-aligned on mobile -->
-        <BrandLogo size="sm" class="min-w-0 shrink md:hidden" />
+        <!-- Full brand mark — compact on mobile so the search box can stretch -->
+        <BrandLogo size="sm" class="min-w-0 shrink-0 md:hidden [&_img]:max-w-[5.75rem] [&_img]:h-8" />
         <BrandLogo size="md" class="hidden md:inline-flex" />
+
+        <!-- Mobile: box-type search spanning from logo to cart -->
+        <form
+          class="relative flex min-w-0 flex-1 md:hidden"
+          role="search"
+          @submit.prevent="submitHeaderSearch"
+        >
+          <Search
+            :size="16"
+            class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+            aria-hidden="true"
+          />
+          <input
+            v-model="headerQuery"
+            type="search"
+            enterkeyhint="search"
+            placeholder="Search products…"
+            class="h-9 w-full min-w-0 rounded-lg border border-stone-200 bg-stone-50 py-1.5 pl-8 pr-3 text-base text-ink placeholder:text-stone-400 outline-none transition-colors focus:border-stone-300 focus:bg-white focus:ring-2 focus:ring-stone-200"
+            aria-label="Search products"
+          />
+        </form>
 
         <!-- Right icons -->
         <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
 
-          <!-- Search (opens dedicated search page) -->
+          <!-- Search icon — desktop/tablet only (mobile uses the header search box) -->
           <RouterLink
             to="/search"
-            class="flex h-9 w-9 items-center justify-center rounded-md text-stone-600 hover:bg-stone-50 hover:text-ink"
+            class="hidden h-9 w-9 items-center justify-center rounded-md text-stone-600 hover:bg-stone-50 hover:text-ink md:flex"
             aria-label="Search"
           >
             <Search :size="20" />
