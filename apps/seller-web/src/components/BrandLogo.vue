@@ -22,7 +22,7 @@ withDefaults(defineProps<{
       :src="logoUrl"
       :alt="BRAND"
       :style="{ height: height + 'px' }"
-      class="w-auto max-w-[10rem] object-contain object-left"
+      class="mx-auto w-auto max-w-[11rem] object-contain"
       draggable="false"
     />
     <span

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onBeforeUnmount } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { Smartphone, ChevronLeft, ArrowRight, ShieldCheck, MessageSquareText } from 'lucide-vue-next'
+import { Smartphone, ChevronLeft, ArrowRight, MessageSquareText } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { extractApiError, BRAND } from '@zolido/shared'
 import BrandLogo from '@/components/BrandLogo.vue'
@@ -13,11 +13,10 @@ const router = useRouter()
 const step   = ref<'phone' | 'otp'>('phone')
 const phone  = ref('')
 const error  = ref('')
-const accepted = ref(false)          // privacy / terms acceptance
+const accepted = ref(false)
 const resendIn = ref(0)
 let resendTimer: ReturnType<typeof setInterval> | undefined
 
-/* ── OTP: 6 separate boxes for a clean, animated entry ─────────── */
 const OTP_LEN = 6
 const otp = ref<string[]>(Array(OTP_LEN).fill(''))
 const otpInputs = ref<HTMLInputElement[]>([])
@@ -28,7 +27,6 @@ const phoneValid = computed(() => phoneDigits.value.length >= 10 && phoneDigits.
 const codeValid = computed(() => code.value.length === OTP_LEN)
 const canContinue = computed(() => phoneValid.value && accepted.value)
 
-// Keep the phone field numeric-only regardless of how input arrives.
 function onPhoneInput(e: Event) {
   const el = e.target as HTMLInputElement
   phone.value = el.value.replace(/\D/g, '').slice(0, 15)
@@ -75,7 +73,6 @@ async function verify() {
     router.replace(redirect)
   } catch (e) {
     error.value = extractApiError(e)
-    // Clear the boxes on a wrong code so the user can retype cleanly.
     otp.value = Array(OTP_LEN).fill('')
     await nextTick()
     otpInputs.value[0]?.focus()
@@ -87,14 +84,12 @@ function backToPhone() {
   error.value = ''
 }
 
-/* ── OTP box interactions ──────────────────────────────────────── */
 function onOtpInput(e: Event, i: number) {
   const el = e.target as HTMLInputElement
-  const digit = el.value.replace(/\D/g, '').slice(-1)   // keep last digit only
+  const digit = el.value.replace(/\D/g, '').slice(-1)
   otp.value[i] = digit
   el.value = digit
   if (digit && i < OTP_LEN - 1) otpInputs.value[i + 1]?.focus()
-  // Auto-submit once all boxes are filled.
   if (code.value.length === OTP_LEN && !store.loading) verify()
 }
 
@@ -125,31 +120,26 @@ function onOtpPaste(e: ClipboardEvent) {
 </script>
 
 <template>
-  <div class="flex min-h-screen">
-    <!-- Left brand panel (desktop) -->
-    <div class="relative hidden flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-accent to-accent-dark lg:flex">
-      <div class="max-w-sm px-8 text-center">
-        <p class="text-4xl font-semibold tracking-tight text-white">{{ BRAND }}</p>
-        <p class="mt-4 text-sm leading-relaxed text-white/80">
-          A premium multi-vendor fashion &amp; lifestyle marketplace. Sign in with your mobile number to start shopping.
+  <div class="relative flex min-h-screen items-center justify-center overflow-x-hidden bg-[radial-gradient(ellipse_at_top,_#fafaf9_0%,_#f5f5f4_50%,_#e7e5e4_100%)] px-4 py-10 sm:px-6">
+    <!-- Soft brand wash -->
+    <div class="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-stone-900/[0.04] to-transparent" />
+
+    <div class="relative w-full max-w-sm">
+      <!-- Logo — always centered above the form -->
+      <div class="mb-8 flex flex-col items-center text-center sm:mb-10">
+        <BrandLogo size="lg" to="/" class="[&_img]:mx-auto [&_img]:max-w-[10.5rem] sm:[&_img]:max-w-[12rem]" />
+        <p class="mt-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-stone-400">
+          {{ BRAND }}
         </p>
-        <div class="mt-8 flex items-center justify-center gap-2 text-xs text-white/70">
-          <ShieldCheck :size="15" /> Secure OTP login · No password needed
-        </div>
       </div>
-    </div>
 
-    <!-- Right form panel -->
-    <div class="flex flex-1 flex-col items-center justify-center bg-white px-6 py-12">
-      <div class="w-full max-w-sm">
-        <BrandLogo size="md" class="mb-8 lg:hidden" />
-
+      <div class="rounded-2xl border border-stone-200/80 bg-white px-5 py-7 shadow-sm sm:px-7 sm:py-8">
         <!-- STEP 1: phone -->
         <template v-if="step === 'phone'">
-          <h1 class="text-2xl font-semibold text-ink">Login or Sign up</h1>
-          <p class="mt-1 text-sm text-stone-500">We'll send a one-time code to verify your number.</p>
+          <h1 class="text-center text-xl font-semibold tracking-tight text-ink sm:text-2xl">Login or Sign up</h1>
+          <p class="mt-1.5 text-center text-sm text-stone-500">We'll send a one-time code to your mobile.</p>
 
-          <form class="mt-8 space-y-5" @submit.prevent="sendOtp" novalidate>
+          <form class="mt-7 space-y-5" @submit.prevent="sendOtp" novalidate>
             <div>
               <label class="label" for="phone">Mobile Number</label>
               <div class="flex items-stretch overflow-hidden rounded-md border border-stone-300 transition-colors focus-within:border-accent focus-within:ring-1 focus-within:ring-accent">
@@ -165,7 +155,7 @@ function onOtpPaste(e: ClipboardEvent) {
                   pattern="[0-9]*"
                   autocomplete="tel"
                   maxlength="15"
-                  class="min-w-0 flex-1 px-3 py-2.5 text-sm text-ink outline-none placeholder:text-stone-400"
+                  class="min-w-0 flex-1 px-3 py-2.5 text-base text-ink outline-none placeholder:text-stone-400 sm:text-sm"
                   placeholder="10-digit mobile number"
                   required
                   autofocus
@@ -173,7 +163,6 @@ function onOtpPaste(e: ClipboardEvent) {
               </div>
             </div>
 
-            <!-- Privacy acceptance -->
             <label class="flex cursor-pointer items-start gap-2.5 select-none">
               <input
                 v-model="accepted"
@@ -205,16 +194,17 @@ function onOtpPaste(e: ClipboardEvent) {
             <ChevronLeft :size="16" /> Change number
           </button>
 
-          <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
-            <MessageSquareText :size="22" />
+          <div class="mb-5 flex justify-center">
+            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
+              <MessageSquareText :size="22" />
+            </div>
           </div>
-          <h1 class="text-2xl font-semibold text-ink">Verify your number</h1>
-          <p class="mt-1 text-sm text-stone-500">
+          <h1 class="text-center text-xl font-semibold tracking-tight text-ink sm:text-2xl">Verify your number</h1>
+          <p class="mt-1.5 text-center text-sm text-stone-500">
             Enter the 6-digit code sent to <span class="font-medium text-ink">+91 {{ phoneDigits }}</span>.
           </p>
 
-          <form class="mt-8 space-y-5" @submit.prevent="verify" novalidate>
-            <!-- Segmented OTP boxes -->
+          <form class="mt-7 space-y-5" @submit.prevent="verify" novalidate>
             <div class="flex justify-between gap-2" @paste="onOtpPaste">
               <input
                 v-for="(_, i) in otp"
@@ -237,7 +227,7 @@ function onOtpPaste(e: ClipboardEvent) {
                 aria-label="OTP digit"
               />
             </div>
-            <p class="field-hint">For testing, use code <span class="font-medium">123456</span>.</p>
+            <p class="field-hint text-center">For testing, use code <span class="font-medium">123456</span>.</p>
 
             <div v-if="error" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
               {{ error }}
@@ -260,17 +250,16 @@ function onOtpPaste(e: ClipboardEvent) {
             </div>
           </form>
         </template>
-
-        <p class="mt-8 text-center text-xs text-stone-400">
-          <RouterLink to="/" class="hover:text-ink underline">← Back to store</RouterLink>
-        </p>
       </div>
+
+      <p class="mt-8 text-center text-xs text-stone-400">
+        <RouterLink to="/" class="underline hover:text-ink">← Back to store</RouterLink>
+      </p>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Subtle lift on the focused OTP box, and a pop when a digit lands. */
 .otp-box:focus { transform: translateY(-1px); }
 @keyframes otp-pop {
   0%   { transform: scale(0.88); }

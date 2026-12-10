@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Mail, Lock, Eye, EyeOff, ShieldCheck, KeyRound, Check, Circle, ArrowLeft } from 'lucide-vue-next'
+import { Mail, Lock, Eye, EyeOff, KeyRound, Check, Circle, ArrowLeft } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { extractApiError, BRAND } from '@zolido/shared'
+import BrandLogo from '@/components/BrandLogo.vue'
 import { REDIRECT_KEY } from '@/router'
 
 const store    = useAuthStore()
@@ -113,23 +114,24 @@ function backToSignIn() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-stone-900 px-4 py-8">
-    <div class="w-full max-w-sm">
-      <!-- Logo -->
-      <div class="mb-8 text-center">
-        <div class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-white/10">
-          <ShieldCheck :size="24" class="text-white" />
-        </div>
-        <p class="text-2xl font-semibold tracking-tight text-white">{{ BRAND }}</p>
-        <p class="text-sm text-stone-400">Admin Control Center</p>
+  <div class="relative flex min-h-screen items-center justify-center overflow-x-hidden bg-[radial-gradient(ellipse_at_top,_#1c1917_0%,_#0c0a09_70%)] px-4 py-10 sm:px-6">
+    <div class="pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-amber-500/10 to-transparent" />
+
+    <div class="relative w-full max-w-sm">
+      <!-- Logo — centered above the form -->
+      <div class="mb-8 flex flex-col items-center text-center sm:mb-10">
+        <BrandLogo :height="64" />
+        <p class="mt-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-stone-400">
+          Admin Desk
+        </p>
       </div>
 
       <!-- Step 1: sign in -->
-      <div v-if="!inSetup" class="rounded-xl bg-white p-6 shadow-lg">
-        <h1 class="text-lg font-semibold text-ink">Administrator Sign In</h1>
-        <p class="mt-1 text-sm text-stone-500">Authorized personnel only.</p>
+      <div v-if="!inSetup" class="rounded-2xl border border-stone-200/10 bg-white px-5 py-7 shadow-xl sm:px-7 sm:py-8">
+        <h1 class="text-center text-xl font-semibold tracking-tight text-ink">Administrator Sign In</h1>
+        <p class="mt-1.5 text-center text-sm text-stone-500">Authorized personnel only.</p>
 
-        <form class="mt-6 space-y-4" @submit.prevent="submit" novalidate>
+        <form class="mt-7 space-y-4" @submit.prevent="submit" novalidate>
           <div>
             <label class="label" for="a-email">Email</label>
             <div class="relative">
@@ -168,14 +170,13 @@ function backToSignIn() {
       </div>
 
       <!-- Step 2: verify code + choose a new password -->
-      <div v-else class="rounded-xl bg-white p-6 shadow-lg">
-        <button type="button" class="mb-3 inline-flex items-center gap-1 text-xs text-stone-500 hover:text-ink" @click="backToSignIn">
+      <div v-else class="rounded-2xl border border-stone-200/10 bg-white px-5 py-7 shadow-xl sm:px-7 sm:py-8">
+        <button type="button" class="mb-4 inline-flex items-center gap-1 text-xs text-stone-500 hover:text-ink" @click="backToSignIn">
           <ArrowLeft :size="13" /> Back to sign in
         </button>
-        <h1 class="text-lg font-semibold text-ink">Finish setting up your account</h1>
-        <p class="mt-1 text-sm text-stone-500">
-          Welcome<span v-if="store.setup?.name">, {{ store.setup.name }}</span>. For your security, verify
-          your email and replace the temporary password.
+        <h1 class="text-center text-xl font-semibold tracking-tight text-ink">Finish setting up</h1>
+        <p class="mt-1.5 text-center text-sm text-stone-500">
+          Welcome<span v-if="store.setup?.name">, {{ store.setup.name }}</span>. Verify your email and choose a new password.
         </p>
 
         <form class="mt-5 space-y-4" @submit.prevent="verify" novalidate>
@@ -227,7 +228,7 @@ function backToSignIn() {
         </form>
       </div>
 
-      <p class="mt-6 text-center text-xs text-stone-500">
+      <p class="mt-8 text-center text-xs text-stone-500">
         © {{ new Date().getFullYear() }} {{ BRAND }} · Secure administrative access
       </p>
     </div>

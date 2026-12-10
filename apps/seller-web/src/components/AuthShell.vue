@@ -50,25 +50,26 @@ withDefaults(defineProps<{
       </div>
     </div>
 
-    <!-- ── RIGHT: brand header + form ───────────────────────── -->
-    <div class="flex min-w-0 flex-1 flex-col overflow-y-auto">
-      <!-- Prominent brand header above the form -->
-      <header class="flex items-center gap-3 border-b border-stone-100 px-5 py-4 sm:px-10 sm:py-5">
-        <BrandLogo :height="36" class="sm:hidden" />
-        <BrandLogo :height="42" class="hidden sm:block" />
-        <div class="border-l border-stone-200 pl-3">
-          <p class="text-sm font-semibold leading-tight text-ink">Seller Desk</p>
-          <p class="text-xs leading-tight text-stone-400">Manage your store</p>
-        </div>
-      </header>
-
-      <div class="flex flex-1 items-center justify-center px-5 py-8 sm:px-10 sm:py-10">
+    <!-- ── RIGHT: centered logo + form ───────────────────────── -->
+    <div class="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-[radial-gradient(ellipse_at_top,_#fafaf9_0%,_#f5f5f4_55%,_#e7e5e4_100%)]">
+      <div class="flex flex-1 items-center justify-center px-5 py-10 sm:px-10 sm:py-12">
         <div class="w-full max-w-md">
-          <h1 class="text-xl font-semibold text-ink sm:text-2xl">{{ title }}</h1>
-          <p v-if="subtitle" class="mt-1.5 text-sm text-stone-500">{{ subtitle }}</p>
+          <!-- Logo + portal label — centered above the form -->
+          <div class="mb-8 flex flex-col items-center text-center sm:mb-10">
+            <BrandLogo :height="52" class="sm:hidden" />
+            <BrandLogo :height="64" class="hidden sm:block" />
+            <p class="mt-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-stone-400">
+              Seller Desk
+            </p>
+          </div>
 
-          <div class="mt-6 sm:mt-8">
-            <slot />
+          <div class="rounded-2xl border border-stone-200/80 bg-white px-5 py-7 shadow-sm sm:px-8 sm:py-8">
+            <h1 class="text-center text-xl font-semibold tracking-tight text-ink sm:text-2xl">{{ title }}</h1>
+            <p v-if="subtitle" class="mt-1.5 text-center text-sm text-stone-500">{{ subtitle }}</p>
+
+            <div class="mt-6 sm:mt-7">
+              <slot />
+            </div>
           </div>
         </div>
       </div>
