@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 // appears in the browser URL (cleaner UX + hides internal paths from users).
 export const REDIRECT_KEY = '__zolido_admin_redirect__'
 
-// Admin Desk routes served under the /admin base path.
+// Admin Desk routes under the secret base path (import.meta.env.BASE_URL).
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { guestOnly: true } },
 
@@ -45,7 +45,7 @@ const routes: RouteRecordRaw[] = [
 ]
 
 export const router = createRouter({
-  history: createWebHistory('/admin/'),
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes,
   scrollBehavior: () => ({ top: 0 }),
 })

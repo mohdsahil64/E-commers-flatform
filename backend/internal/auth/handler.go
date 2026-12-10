@@ -2,6 +2,7 @@ package auth
 
 import (
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -64,7 +65,10 @@ func (h *Handler) Register(auth fiber.Router) {
 	// Seller & admin remain email/password.
 	auth.Post("/seller/register", h.registerSeller)
 	auth.Post("/seller/login", h.loginFor("seller"))
-	auth.Post("/admin/login", h.adminLogin)
+	// Stricter than the auth-group IP limiter: 5 admin login attempts / min / IP.
+	adminLoginLimit := httpx.IPLimiter(5, time.Minute,
+		"Too many sign-in attempts. Please try again in a minute.")
+	auth.Post("/admin/login", adminLoginLimit, h.adminLogin)
 	// First-login setup for invited employees (temporary password -> emailed
 	// code + new password). See staff_setup.go.
 	auth.Post("/admin/setup/verify", h.adminSetupVerify)

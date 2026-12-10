@@ -69,7 +69,7 @@ Panel: aaPanel
 ├── apps/
 │   ├── customer-web/   # Vue 3, port 5173, base path /
 │   ├── seller-web/     # Vue 3, port 5174, base path /seller/
-│   └── admin-web/      # Vue 3, port 5175, base path /admin/
+│   └── admin-web/      # Vue 3, port 5175, secret base /z-ops-k7m2/
 ├── backend/
 │   ├── cmd/api         # main binary
 │   ├── cmd/migrate     # DB migrations
@@ -108,8 +108,16 @@ server_name: www.zolido.in zolido.in
 root: /www/wwwroot/carlitos/apps/customer-web/dist
 Proxy /api/ → 127.0.0.1:8080
 Alias /seller/ → apps/seller-web/dist/
-Alias /admin/ → apps/admin-web/dist/
+Secret Admin Desk: /z-ops-k7m2/ → apps/admin-web/dist/  (NOT /admin)
+Block: /admin and /admin/ → 404
+Snippet: infrastructure/nginx/aaPanel-admin-secret-path.conf.snippet
 Reload: /www/server/nginx/sbin/nginx -s reload
+
+## ADMIN DESK SECURITY
+URL: https://zolido.in/z-ops-k7m2/  (bookmark; do not publish)
+Env: ADMIN_DESK_PATH=/z-ops-k7m2  +  VITE_ADMIN_BASE=/z-ops-k7m2/
+Login lockout: 3 fails/email+IP, 8/email, 10/IP → 30 min; 5 login req/min/IP
+API still /api/v1/admin/* (JWT). Old /admin UI must 404 after nginx update.
 
 ## DATABASE
 PostgreSQL local on VPS (127.0.0.1:5432)

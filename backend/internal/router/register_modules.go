@@ -105,11 +105,12 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 			// Build the reset link into the relevant portal's web app. Both the
 			// seller and admin SPAs read the token from the ?token= query param
 			// on their /reset-password route.
-			portalPath := "/seller/reset-password"
+			var resetURL string
 			if e.Portal == "admin" {
-				portalPath = "/admin/reset-password"
+				resetURL = cfg.App.AdminURL("reset-password") + "?token=" + url.QueryEscape(e.Token)
+			} else {
+				resetURL = strings.TrimRight(cfg.App.BaseURL, "/") + "/seller/reset-password?token=" + url.QueryEscape(e.Token)
 			}
-			resetURL := cfg.App.BaseURL + portalPath + "?token=" + url.QueryEscape(e.Token)
 			html := emailtpl.PasswordReset(emailtpl.PasswordResetData{
 				Name:       e.Name,
 				Portal:     e.Portal,
@@ -362,7 +363,7 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	// client-held token's copy). Individual routes then require a permission.
 	admin.Use(auth.AdminGuard(authRepo))
 	staffService := staff.NewService(
-		staff.NewRepository(pool), cfg.JWT.BcryptCost, cfg.App.BaseURL+"/admin/login",
+		staff.NewRepository(pool), cfg.JWT.BcryptCost, cfg.App.AdminURL("login"),
 		func(ctx context.Context, to, subject, html string) error {
 			return dispatcher.Email.Send(ctx, notify.EmailMessage{To: to, Subject: subject, Body: html, IsHTML: true})
 		},

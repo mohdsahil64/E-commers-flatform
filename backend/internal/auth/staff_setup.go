@@ -86,9 +86,10 @@ type AdminLoginResult struct {
 
 const (
 	throttleWindow   = 15 * time.Minute
-	throttleLockout  = 15 * time.Minute
-	maxPairFailures  = 5
-	maxEmailFailures = 20
+	throttleLockout  = 30 * time.Minute
+	maxPairFailures  = 3  // same email+IP
+	maxEmailFailures = 8  // same email across IPs
+	maxIPFailures    = 10 // same IP across emails
 )
 
 type throttleEntry struct {
@@ -171,7 +172,8 @@ func (s *Service) LoginAdmin(ctx context.Context, email, password, ua, ip string
 	email = normalizeEmail(email)
 	pairKey := "p:" + email + "|" + ip
 	emailKey := "e:" + email
-	if wait := s.adminThrott.lockedFor(pairKey, emailKey); wait > 0 {
+	ipKey := "ip:" + ip
+	if wait := s.adminThrott.lockedFor(pairKey, emailKey, ipKey); wait > 0 {
 		mins := int(wait/time.Minute) + 1
 		return nil, httpx.NewError(fiber.StatusTooManyRequests, "too_many_attempts",
 			fmt.Sprintf("Too many failed sign-in attempts. Try again in %d minute(s).", mins))
@@ -182,6 +184,7 @@ func (s *Service) LoginAdmin(ctx context.Context, email, password, ua, ip string
 		s.burnPasswordCheck(password)
 		s.adminThrott.fail(pairKey, maxPairFailures)
 		s.adminThrott.fail(emailKey, maxEmailFailures)
+		s.adminThrott.fail(ipKey, maxIPFailures)
 		return nil, httpx.Unauthorized("invalid_credentials", "Invalid email or password")
 	}
 	if err != nil {
@@ -190,6 +193,7 @@ func (s *Service) LoginAdmin(ctx context.Context, email, password, ua, ip string
 	if !CheckPassword(u.PasswordHash, password) {
 		s.adminThrott.fail(pairKey, maxPairFailures)
 		s.adminThrott.fail(emailKey, maxEmailFailures)
+		s.adminThrott.fail(ipKey, maxIPFailures)
 		return nil, httpx.Unauthorized("invalid_credentials", "Invalid email or password")
 	}
 	switch u.Status {
@@ -200,7 +204,7 @@ func (s *Service) LoginAdmin(ctx context.Context, email, password, ua, ip string
 	case "inactive":
 		return nil, httpx.Forbidden("account_inactive", "This account has been disabled. Contact your administrator.")
 	}
-	s.adminThrott.reset(pairKey, emailKey)
+	s.adminThrott.reset(pairKey, emailKey, ipKey)
 
 	gate, err := s.repo.GetStaffGate(ctx, u.ID)
 	if err != nil {

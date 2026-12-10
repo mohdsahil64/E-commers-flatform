@@ -38,9 +38,31 @@ type AppConfig struct {
 	Port     string
 	BaseURL  string
 	LogLevel string
+	// AdminDeskPath is the secret SPA URL prefix (e.g. /z-ops-k7m2). Not the API /admin group.
+	AdminDeskPath string
 }
 
 func (a AppConfig) IsProduction() bool { return a.Env == "production" }
+
+// AdminURL builds a public Admin Desk link under the secret path
+// (e.g. https://zolido.in/z-ops-k7m2/login). APP_BASE_URL must be the
+// public site origin used in emails, not the internal API listen address.
+func (a AppConfig) AdminURL(subpath string) string {
+	desk := strings.TrimSpace(a.AdminDeskPath)
+	if desk == "" {
+		desk = "/z-ops-k7m2"
+	}
+	if !strings.HasPrefix(desk, "/") {
+		desk = "/" + desk
+	}
+	desk = strings.TrimRight(desk, "/")
+	base := strings.TrimRight(a.BaseURL, "/")
+	sub := strings.TrimLeft(subpath, "/")
+	if sub == "" {
+		return base + desk + "/"
+	}
+	return base + desk + "/" + sub
+}
 
 type DBConfig struct {
 	URL string
@@ -147,11 +169,12 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		App: AppConfig{
-			Name:     getEnv("APP_NAME", "ZOLIDO"),
-			Env:      getEnv("APP_ENV", "development"),
-			Port:     getEnv("APP_PORT", "8080"),
-			BaseURL:  getEnv("APP_BASE_URL", "http://localhost:8080"),
-			LogLevel: getEnv("LOG_LEVEL", "debug"),
+			Name:          getEnv("APP_NAME", "ZOLIDO"),
+			Env:           getEnv("APP_ENV", "development"),
+			Port:          getEnv("APP_PORT", "8080"),
+			BaseURL:       getEnv("APP_BASE_URL", "http://localhost:8080"),
+			LogLevel:      getEnv("LOG_LEVEL", "debug"),
+			AdminDeskPath: getEnv("ADMIN_DESK_PATH", "/z-ops-k7m2"),
 		},
 		DB: DBConfig{
 			URL: resolveDatabaseURL(),

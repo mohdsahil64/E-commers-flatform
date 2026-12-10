@@ -3,13 +3,19 @@ import { reportHttpError } from '@zolido/shared'
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
 
+/** SPA login URL under the secret desk base (Vite BASE_URL ends with /). */
+function adminLoginURL(reason?: string): string {
+  const path = `${import.meta.env.BASE_URL}login`
+  return reason ? `${path}?reason=${encodeURIComponent(reason)}` : path
+}
+
 export const tokenStore = localStorageTokenStore('zolido_admin')
 
 export const api = new ApiClient({
   baseURL,
   store: tokenStore,
   onAuthError: () => {
-    if (typeof window !== 'undefined') window.location.assign('/admin/login')
+    if (typeof window !== 'undefined') window.location.assign(adminLoginURL())
   },
   onHttpError: (error) => {
     reportHttpError(error, {
@@ -51,7 +57,7 @@ api.http.interceptors.response.use(undefined, (err) => {
   if (err?.response?.status === 403 && (code === 'account_inactive' || code === 'password_change_required')) {
     tokenStore.clear()
     if (typeof window !== 'undefined' && !window.location.pathname.endsWith('/login')) {
-      window.location.assign('/admin/login?reason=' + encodeURIComponent(code))
+      window.location.assign(adminLoginURL(code))
     }
   }
   return Promise.reject(err)
