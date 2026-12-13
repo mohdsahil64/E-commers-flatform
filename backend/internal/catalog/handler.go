@@ -3,6 +3,7 @@ package catalog
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -30,17 +31,29 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 	r.Get("/attributes", h.listAttributes)
 	r.Get("/products", h.search)
 	r.Get("/products/:slug", h.productBySlug)
+	r.Get("/sitemap.xml", h.sitemap)
 }
 
 // RegisterSeller mounts seller catalog routes (auth + seller portal enforced by caller).
 func (h *Handler) RegisterSeller(r fiber.Router) {
 	r.Get("/products", h.sellerListProducts)
 	r.Post("/products", h.sellerCreateProduct)
+	// Bulk CSV import (specific path before /products/:id).
+	sellerKey := func(c *fiber.Ctx) string {
+		if p := auth.From(c); p != nil && p.UserID != "" {
+			return "seller:" + p.UserID
+		}
+		return "ip:" + c.IP()
+	}
+	importLimit := httpx.KeyLimiter(5, 10*time.Minute, sellerKey,
+		"Too many CSV imports. Please wait a few minutes and try again.")
+	r.Post("/products/import-csv", importLimit, h.sellerImportCSV)
 	r.Get("/products/:id", h.sellerGetProduct)
 	r.Put("/products/:id", h.sellerUpdateProduct)
 	r.Patch("/products/:id/stock", h.sellerSetStock)
 	r.Post("/products/:id/sizes", h.sellerAddSize)
 	r.Post("/products/:id/submit", h.sellerSubmitProduct)
+	r.Delete("/products/:id", h.sellerDeleteProduct)
 }
 
 // RegisterAdmin mounts admin catalog + approval routes.
@@ -206,6 +219,35 @@ func (h *Handler) sellerCreateProduct(c *fiber.Ctx) error {
 	return httpx.Created(c, fiber.Map{"id": id})
 }
 
+func (h *Handler) sellerImportCSV(c *fiber.Ctx) error {
+	sellerID, err := h.resolveSeller(c)
+	if err != nil {
+		return err
+	}
+	file, err := c.FormFile("file")
+	if err != nil || file == nil {
+		return httpx.BadRequest("missing_file", "Upload a CSV file in the file field")
+	}
+	if file.Size > 2*1024*1024 {
+		return httpx.BadRequest("file_too_large", "CSV must be under 2 MB")
+	}
+	name := strings.ToLower(file.Filename)
+	if !strings.HasSuffix(name, ".csv") {
+		return httpx.BadRequest("invalid_file", "Only .csv files are supported")
+	}
+	f, err := file.Open()
+	if err != nil {
+		return httpx.BadRequest("invalid_file", "Could not open uploaded file")
+	}
+	defer f.Close()
+
+	result, err := h.svc.ImportProductsCSV(c.Context(), sellerID, f)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, result)
+}
+
 func toSizeInputs(in []sizeStockBody) []SizeStockInput {
 	out := make([]SizeStockInput, 0, len(in))
 	for _, s := range in {
@@ -340,6 +382,17 @@ func (h *Handler) sellerSubmitProduct(c *fiber.Ctx) error {
 		return err
 	}
 	return httpx.Message(c, "Product submitted for review")
+}
+
+func (h *Handler) sellerDeleteProduct(c *fiber.Ctx) error {
+	sellerID, err := h.resolveSeller(c)
+	if err != nil {
+		return err
+	}
+	if err := h.svc.DeleteSellerProduct(c.Context(), c.Params("id"), sellerID); err != nil {
+		return err
+	}
+	return httpx.Message(c, "Product deleted")
 }
 
 // ---- admin handlers ----

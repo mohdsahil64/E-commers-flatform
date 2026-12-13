@@ -1,7 +1,5 @@
-/* ─── Google Fonts ─────────────────────────────────────────────── */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-/* Playfair Display — premium serif used for the ZOLIDO brand wordmark. */
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&display=swap');
+/* ─── Google Fonts (same pair as Collections) ───────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -29,12 +27,35 @@ html, body {
 }
 
 body {
-  @apply bg-white text-ink antialiased;
-  font-family: 'Inter', system-ui, sans-serif;
+  @apply bg-white text-ink antialiased font-sans;
+  font-family: 'Outfit', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* Inputs + placeholders inherit Outfit (browsers often fall back to system UI). */
+input,
+textarea,
+select,
+.header-search-input {
+  font-family: 'Outfit', system-ui, sans-serif;
+}
+input::placeholder,
+textarea::placeholder,
+.header-search-input::placeholder {
+  font-family: 'Outfit', system-ui, sans-serif;
+  opacity: 1;
+}
+input::-webkit-input-placeholder,
+textarea::-webkit-input-placeholder {
+  font-family: 'Outfit', system-ui, sans-serif;
+}
+input::-moz-placeholder,
+textarea::-moz-placeholder {
+  font-family: 'Outfit', system-ui, sans-serif;
+  opacity: 1;
 }
 
 #app {
@@ -49,10 +70,15 @@ img, video, canvas, svg {
 }
 
 /* ─── Typography Scale (fluid across phone → desktop) ───────────── */
-.text-display   { @apply text-2xl xs:text-3xl sm:text-4xl font-semibold tracking-tight leading-tight; }
-.text-h1        { @apply text-xl xs:text-2xl sm:text-3xl font-semibold tracking-tight leading-tight; }
-.text-h2        { @apply text-lg sm:text-2xl font-semibold leading-snug; }
-.text-h3        { @apply text-base sm:text-xl font-semibold leading-snug; }
+.font-display {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.text-display   { @apply font-display text-2xl xs:text-3xl sm:text-4xl tracking-tight leading-tight; }
+.text-h1        { @apply font-display text-xl xs:text-2xl sm:text-3xl tracking-tight leading-tight; }
+.text-h2        { @apply font-display text-lg sm:text-2xl leading-snug; }
+.text-h3        { @apply font-display text-base sm:text-xl leading-snug; }
 .text-h4        { @apply text-sm sm:text-base font-semibold; }
 .text-body      { @apply text-sm leading-relaxed; }
 .text-body-sm   { @apply text-xs leading-relaxed; }

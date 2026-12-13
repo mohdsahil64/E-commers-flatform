@@ -9,11 +9,9 @@ import type { Order, OrderItem, SupportTicket, SupportMessage, SupportSocketEven
 import { customer, MEDIA_BASE, api, tokenStore } from '@/api'
 import { resolveMediaUrl, extractApiError, connectSupportSocket } from '@zolido/shared'
 import { useToastStore } from '@/stores/toast'
-import { useSeo } from '@/composables/useSeo'
 import PageBack from '@/components/PageBack.vue'
 
 const toast = useToastStore()
-useSeo({ title: 'Help Centre', description: 'Raise a help request and track its status.' })
 
 /* ─────────────────────────────────────────────────────────────────
  * Two panes: a chat-style "new request" wizard and a "my requests" list.

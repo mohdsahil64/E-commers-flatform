@@ -17,6 +17,29 @@ export interface SentryPortalOptions {
 }
 
 let booted = false
+let sentryEnvironment = 'development'
+
+/** True when the browser never reached the API (offline / API not running). */
+function isConnectivityFailure(error: unknown): boolean {
+  const err = error as {
+    message?: string
+    code?: string
+    name?: string
+    response?: unknown
+  } | null
+  if (!err || err.response) return false
+  const code = String(err.code || '')
+  const msg = String(err.message || '')
+  return (
+    code === 'ERR_NETWORK' ||
+    code === 'ECONNABORTED' ||
+    /Network Error|Failed to fetch|Load failed|networkerror/i.test(msg)
+  )
+}
+
+function isDevEnvironment(env = sentryEnvironment): boolean {
+  return env === 'development' || env === 'dev' || import.meta.env.DEV === true
+}
 
 /** initSentry wires Vue + Router error capture. Call once from main.ts before mount. */
 export function initSentry(opts: SentryPortalOptions): void {
@@ -24,14 +47,14 @@ export function initSentry(opts: SentryPortalOptions): void {
   if (!dsn || booted) return
   booted = true
 
-  const environment = opts.environment || import.meta.env.MODE || 'development'
+  sentryEnvironment = opts.environment || import.meta.env.MODE || 'development'
   const tracesSampleRate =
     typeof opts.tracesSampleRate === 'number' ? opts.tracesSampleRate : 0.1
 
   Sentry.init({
     app: opts.app,
     dsn,
-    environment,
+    environment: sentryEnvironment,
     integrations: [
       Sentry.browserTracingIntegration({ router: opts.router }),
       // Session Replay only on errors — keeps free-tier quota usable.
@@ -50,6 +73,14 @@ export function initSentry(opts: SentryPortalOptions): void {
       if (/NavigationDuplicated|AbortError|Failed to fetch/i.test(msg)) {
         return null
       }
+      // Local DSN + API-down floods Sentry with Axios "Network Error" — keep
+      // production connectivity signals, drop them in development.
+      if (
+        isDevEnvironment(event.environment || sentryEnvironment) &&
+        /Network Error/i.test(msg)
+      ) {
+        return null
+      }
       return event
     },
   })
@@ -58,6 +89,7 @@ export function initSentry(opts: SentryPortalOptions): void {
 
   // Catch anything that escapes Vue's errorHandler.
   window.addEventListener('unhandledrejection', (ev) => {
+    if (isDevEnvironment() && isConnectivityFailure(ev.reason)) return
     Sentry.captureException(ev.reason)
   })
 }
@@ -65,6 +97,9 @@ export function initSentry(opts: SentryPortalOptions): void {
 /** reportHttpError sends 5xx / network failures from the API client. */
 export function reportHttpError(error: unknown, context?: Record<string, unknown>): void {
   if (!booted) return
+  // Home and other screens already degrade when the API is unreachable; reporting
+  // every local "backend not running" hit only burns quota (see E-COMMERS-FLATFORM-2).
+  if (isDevEnvironment() && isConnectivityFailure(error)) return
   Sentry.withScope((scope) => {
     if (context) {
       Object.entries(context).forEach(([k, v]) => scope.setExtra(k, v))

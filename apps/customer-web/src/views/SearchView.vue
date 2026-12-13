@@ -35,11 +35,19 @@ let debounce: ReturnType<typeof setTimeout> | undefined
 const { set: setSeo } = useSeo()
 
 function updateSeo() {
+  const q = query.value.trim()
   setSeo({
-    title: query.value ? `Search "${query.value}"` : 'Search',
-    description: query.value
-      ? `Search results for "${query.value}" on ZOLIDO.`
-      : 'Search products, brands and sellers on ZOLIDO.',
+    title: q ? `Search “${q}”` : 'Search Fashion',
+    description: q
+      ? `Search results for “${q}” on ZOLIDO. Shop matching fashion from trusted sellers.`
+      : 'Search clothes, shoes, brands and sellers on ZOLIDO.',
+    keywords: q
+      ? `${q}, buy ${q} online, ZOLIDO search, ZOLIDO fashion`
+      : 'ZOLIDO search, search clothes online, ZOLIDO fashion',
+    // Query URLs are thin duplicates of product and category pages.
+    robots: q ? 'noindex, follow' : 'index, follow',
+    canonicalPath: '/search',
+    jsonLd: null,
   })
 }
 
@@ -132,7 +140,7 @@ watch(() => route.query.q, (q) => {
           type="search"
           enterkeyhint="search"
           placeholder="Search products, brands, sellers…"
-          class="w-full rounded-full border border-stone-300 bg-white py-2.5 pl-10 pr-10 text-sm text-ink outline-none transition-colors focus:border-accent focus:ring-1 focus:ring-accent"
+          class="w-full rounded-full border border-stone-300 bg-white py-2.5 pl-10 pr-10 font-sans text-xs font-normal text-ink placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:text-stone-400 outline-none transition-colors focus:border-accent focus:ring-1 focus:ring-accent sm:text-[13px] sm:placeholder:text-[13px]"
           aria-label="Search"
           autocomplete="off"
           @input="onInput"

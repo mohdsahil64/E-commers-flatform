@@ -79,18 +79,17 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	// apihome.in bulksms gateway; the rest of the flow is unchanged.
 	otpStore := auth.NewOTPStore(5 * time.Minute)
 	var otpSender auth.OTPSender
-	if strings.EqualFold(cfg.SMS.Provider, "apihome") && cfg.SMS.APIKey != "" {
-		otpSender = auth.NewAPIHomeOTPSender(cfg.SMS.APIKey, cfg.SMS.BaseURL, a.Logger)
-		a.Logger.Info("otp sender: apihome (real SMS)")
-		// Never accept the fixed 123456 bypass when a real SMS gateway is live.
-		otpStore.AllowDevCode(false)
-	} else {
+	// OTP_TEST_MODE (or SMS_PROVIDER=log) keeps customer login in test mode:
+	// no real SMS, fixed code 123456. Real apihome SMS only when test mode is off.
+	useTestOTP := cfg.SMS.TestMode || !strings.EqualFold(cfg.SMS.Provider, "apihome") || cfg.SMS.APIKey == ""
+	if useTestOTP {
 		otpSender = auth.NewLogOTPSender(a.Logger)
-		// Dev OTP bypass only outside production — even SMS_PROVIDER=log on a
-		// production box must not accept 123456.
-		allowDev := !cfg.App.IsProduction()
-		otpStore.AllowDevCode(allowDev)
-		a.Logger.Info("otp sender: log (dev/test)", "dev_otp_123456", allowDev)
+		otpStore.AllowDevCode(true)
+		a.Logger.Info("otp sender: log (test mode)", "dev_otp_123456", true, "otp_test_mode", cfg.SMS.TestMode)
+	} else {
+		otpSender = auth.NewAPIHomeOTPSender(cfg.SMS.APIKey, cfg.SMS.BaseURL, a.Logger)
+		otpStore.AllowDevCode(false)
+		a.Logger.Info("otp sender: apihome (real SMS)")
 	}
 	authService := auth.NewService(authRepo, tokenManager, cfg.JWT.BcryptCost).
 		WithOTP(otpStore, otpSender).
@@ -163,7 +162,8 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	catalogService := catalog.NewService(taxRepo, prodRepo, storeRepo, invRepo).
 		WithAuditHook(func(ctx context.Context, actorID, action, productID string) {
 			auditLog.Action(ctx, actorID, "admin", action, "product", productID)
-		})
+		}).
+		WithStorage(storageProvider)
 
 	cartRepo := cart.NewRepository(pool)
 

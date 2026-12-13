@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Bell, Check } from 'lucide-vue-next'
+import { onMounted, ref, computed } from 'vue'
+import { Bell } from 'lucide-vue-next'
 import type { AppNotification } from '@zolido/types'
 import { customer } from '@/api'
 import { formatDate } from '@zolido/shared'
-import PageBack from '@/components/PageBack.vue'
+import AccountShell from '@/components/AccountShell.vue'
 
 const notifs  = ref<AppNotification[]>([])
 const loading = ref(true)
+
+const unread = computed(() => notifs.value.filter(n => !n.is_read).length)
 
 onMounted(async () => {
   try {
@@ -19,36 +21,48 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl">
-    <PageBack history />
-    <h1 class="text-h2 mb-6">Notifications</h1>
-
-    <div v-if="loading" class="space-y-3">
-      <div v-for="i in 5" :key="i" class="skeleton h-16 w-full rounded-lg" />
+  <AccountShell
+    title="Notifications"
+    :subtitle="unread ? `${unread} unread` : 'Order & account updates'"
+  >
+    <div v-if="loading" class="space-y-2.5">
+      <div v-for="i in 5" :key="i" class="skeleton h-[4.5rem] w-full rounded-2xl" />
     </div>
 
-    <div v-else-if="!notifs.length" class="flex flex-col items-center justify-center rounded-xl border border-stone-200 bg-stone-50 py-12">
-      <Bell :size="36" class="text-stone-300 mb-3" />
-      <p class="text-sm font-medium text-stone-700">No notifications</p>
-      <p class="mt-1 text-xs text-stone-500">We'll notify you about your orders and account activity.</p>
+    <div v-else-if="!notifs.length" class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-200 bg-white py-14 text-center">
+      <span class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
+        <Bell :size="26" />
+      </span>
+      <p class="text-sm font-semibold text-ink">No notifications</p>
+      <p class="mt-1 max-w-xs text-xs text-stone-500">We’ll ping you about orders, returns, and account activity.</p>
     </div>
 
-    <div v-else class="space-y-1">
+    <div v-else class="space-y-2">
       <div
         v-for="n in notifs"
         :key="n.id"
-        :class="['flex items-start gap-3 rounded-lg border p-4 transition-colors', n.is_read ? 'border-stone-200 bg-white' : 'border-stone-300 bg-stone-50']"
+        :class="[
+          'flex items-start gap-3 rounded-2xl border p-4 transition-colors',
+          n.is_read ? 'border-stone-200 bg-white' : 'border-violet-100 bg-violet-50/40',
+        ]"
       >
-        <div :class="['flex h-8 w-8 shrink-0 items-center justify-center rounded-full', n.is_read ? 'bg-stone-100' : 'bg-ink']">
-          <Bell :size="14" :class="n.is_read ? 'text-stone-400' : 'text-white'" />
+        <div
+          :class="[
+            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+            n.is_read ? 'bg-stone-100 text-stone-400' : 'bg-violet-100 text-violet-700',
+          ]"
+        >
+          <Bell :size="16" />
         </div>
-        <div class="flex-1 min-w-0">
-          <p class="text-sm font-medium text-ink">{{ n.title }}</p>
-          <p class="mt-0.5 text-xs text-stone-500 leading-relaxed">{{ n.body }}</p>
-          <p class="mt-1 text-xs text-stone-400">{{ formatDate(n.created_at) }}</p>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-sm font-semibold text-ink">{{ n.title }}</p>
+            <span v-if="!n.is_read" class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-violet-600" aria-label="Unread" />
+          </div>
+          <p class="mt-0.5 text-xs leading-relaxed text-stone-500">{{ n.body }}</p>
+          <p class="mt-1.5 text-[11px] text-stone-400">{{ formatDate(n.created_at) }}</p>
         </div>
-        <span v-if="!n.is_read" class="h-2 w-2 shrink-0 rounded-full bg-ink mt-1.5" aria-label="Unread" />
       </div>
     </div>
-  </div>
+  </AccountShell>
 </template>

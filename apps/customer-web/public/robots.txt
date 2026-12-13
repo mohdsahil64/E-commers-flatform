@@ -1,0 +1,22 @@
+# ZOLIDO storefront. Admin desk is not listed here.
+User-agent: *
+Allow: /
+Allow: /seller/register
+Allow: /seller/login
+Allow: /seller/forgot-password
+
+# Seller desk app (login, orders, products). Public auth pages stay allowed above.
+Disallow: /seller/
+
+# Signed-in shopping flows — not useful in search.
+Disallow: /cart
+Disallow: /checkout
+Disallow: /orders
+Disallow: /profile
+Disallow: /addresses
+Disallow: /wishlist
+Disallow: /notifications
+Disallow: /returns
+
+Sitemap: https://zolido.in/sitemap.xml
+Sitemap: https://zolido.in/api/v1/public/sitemap.xml

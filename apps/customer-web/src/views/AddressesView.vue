@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { MapPin, Plus, Trash2, Star, Pencil } from 'lucide-vue-next'
+import { MapPin, Plus, Trash2, Star, Pencil, Home } from 'lucide-vue-next'
 import type { Address } from '@zolido/types'
 import { customer } from '@/api'
 import { extractApiError } from '@zolido/shared'
 import { useToastStore } from '@/stores/toast'
 import { INDIA_STATES, DEFAULT_COUNTRY } from '@/constants/india'
-import PageBack from '@/components/PageBack.vue'
+import AccountShell from '@/components/AccountShell.vue'
 
 const toast = useToastStore()
 const addresses = ref<Address[]>([])
@@ -14,12 +14,8 @@ const loading   = ref(true)
 const showForm  = ref(false)
 const saving    = ref(false)
 const error     = ref('')
-// When set, the form is editing an existing address (id of the old record to
-// replace). The backend has no PUT, so edit = add-new + delete-old.
 const editingId = ref<string | null>(null)
 
-// Label & type are no longer user-editable; we keep sensible fixed values so
-// the backend still receives the fields it expects. Country is fixed to India.
 const form = ref({
   contact_name:'', contact_phone:'', line1:'', line2:'',
   landmark:'', city:'', state:'', pincode:'', country: DEFAULT_COUNTRY, is_default: false,
@@ -79,9 +75,7 @@ async function save() {
   saving.value = true
   error.value  = ''
   try {
-    // label/address_type are fixed defaults (no longer shown in the form).
     await customer.addAddress({ ...form.value, label: 'Home', address_type: 'home' })
-    // Editing: remove the previous record after the replacement is created.
     if (editingId.value) {
       try { await customer.deleteAddress(editingId.value) } catch { /* ignore */ }
     }
@@ -121,18 +115,19 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl">
-    <PageBack history />
-    <div class="mb-6 flex items-center justify-between">
-      <h1 class="text-h2">Addresses</h1>
-      <button class="btn-ghost btn-sm" @click="openAdd">
-        <Plus :size="15" /> Add address
+  <AccountShell title="Addresses" subtitle="Where we deliver your orders">
+    <template #action>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+        @click="openAdd"
+      >
+        <Plus :size="14" /> Add
       </button>
-    </div>
+    </template>
 
-    <!-- Add / edit form -->
-    <div v-if="showForm" class="card p-5 mb-5 space-y-4">
-      <h2 class="text-h4">{{ editingId ? 'Edit Address' : 'New Address' }}</h2>
+    <div v-if="showForm" class="mb-5 space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <h2 class="text-sm font-semibold text-ink">{{ editingId ? 'Edit address' : 'New address' }}</h2>
       <div class="grid gap-3 sm:grid-cols-2">
         <div>
           <label class="label">Full Name</label>
@@ -174,76 +169,80 @@ onMounted(load)
           <input :value="form.country" class="input bg-stone-50 text-stone-500" disabled />
         </div>
       </div>
-      <label class="flex items-center gap-2 text-sm cursor-pointer">
+      <label class="flex cursor-pointer items-center gap-2 text-sm">
         <input v-model="form.is_default" type="checkbox" class="accent-ink" />
         Set as default
       </label>
       <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
       <div class="flex gap-3">
-        <button class="btn-ghost" @click="cancelForm">Cancel</button>
-        <button class="btn-primary" :disabled="saving" @click="save">
+        <button type="button" class="btn-ghost" @click="cancelForm">Cancel</button>
+        <button type="button" class="btn-primary" :disabled="saving" @click="save">
           {{ saving ? 'Saving…' : (editingId ? 'Update address' : 'Save address') }}
         </button>
       </div>
     </div>
 
-    <!-- Loading -->
     <div v-if="loading" class="space-y-3">
-      <div v-for="i in 2" :key="i" class="skeleton h-24 w-full rounded-lg" />
+      <div v-for="i in 2" :key="i" class="skeleton h-28 w-full rounded-2xl" />
     </div>
 
-    <!-- Empty -->
-    <div v-else-if="!addresses.length && !showForm" class="flex flex-col items-center justify-center rounded-xl border border-stone-200 bg-stone-50 py-12">
-      <MapPin :size="36" class="text-stone-300 mb-3" />
-      <p class="text-sm font-medium text-stone-700">No saved addresses</p>
-      <button class="btn-ghost btn-sm mt-3" @click="openAdd">Add your first address</button>
+    <div v-else-if="!addresses.length && !showForm" class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-200 bg-white py-14 text-center">
+      <span class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+        <MapPin :size="26" />
+      </span>
+      <p class="text-sm font-semibold text-ink">No saved addresses</p>
+      <p class="mt-1 max-w-xs text-xs text-stone-500">Add a delivery address for faster checkout.</p>
+      <button type="button" class="btn-primary btn-sm mt-5" @click="openAdd">Add your first address</button>
     </div>
 
-    <!-- Address cards -->
     <div v-else class="space-y-3">
       <div
         v-for="a in addresses"
         :key="a.id"
-        class="rounded-lg border border-stone-200 bg-white p-4"
+        class="rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_1px_0_rgba(0,0,0,0.03)] transition-shadow hover:shadow-sm"
+        :class="a.is_default ? 'ring-1 ring-emerald-200' : ''"
       >
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex-1">
-            <div class="flex flex-wrap items-center gap-2 mb-1">
-              <span class="text-sm font-semibold">{{ a.contact_name }}</span>
-              <span class="badge-gray">{{ a.label || a.address_type }}</span>
-              <span v-if="a.is_default" class="badge-green">Default</span>
+        <div class="flex items-start gap-3">
+          <span class="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <Home :size="18" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="mb-1 flex flex-wrap items-center gap-2">
+              <span class="text-sm font-semibold text-ink">{{ a.contact_name }}</span>
+              <span v-if="a.is_default" class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Default</span>
             </div>
             <p class="text-sm text-stone-600">{{ a.contact_phone }}</p>
-            <p class="text-sm text-stone-600 mt-0.5">{{ a.line1 }}<span v-if="a.line2">, {{ a.line2 }}</span></p>
-            <p class="text-sm text-stone-600">{{ a.city }}, {{ a.state }} – {{ a.pincode }}</p>
-          </div>
-
-          <div class="flex items-center gap-1 shrink-0">
-            <button
-              v-if="!a.is_default"
-              class="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-stone-500 hover:bg-stone-50 hover:text-ink"
-              @click="setDefault(a.id)"
-              aria-label="Set as default"
-            >
-              <Star :size="13" /> Default
-            </button>
-            <button
-              class="flex h-8 w-8 items-center justify-center rounded-md text-stone-400 hover:bg-stone-50 hover:text-ink"
-              aria-label="Edit address"
-              @click="openEdit(a)"
-            >
-              <Pencil :size="14" />
-            </button>
-            <button
-              class="flex h-8 w-8 items-center justify-center rounded-md text-stone-400 hover:bg-red-50 hover:text-red-600"
-              aria-label="Delete address"
-              @click="remove(a.id)"
-            >
-              <Trash2 :size="15" />
-            </button>
+            <p class="mt-1 text-sm leading-relaxed text-stone-600">
+              {{ a.line1 }}<span v-if="a.line2">, {{ a.line2 }}</span><br />
+              {{ a.city }}, {{ a.state }} – {{ a.pincode }}
+            </p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                v-if="!a.is_default"
+                type="button"
+                class="inline-flex items-center gap-1 rounded-full border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:border-ink hover:text-ink"
+                @click="setDefault(a.id)"
+              >
+                <Star :size="12" /> Set default
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-full border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:border-ink hover:text-ink"
+                @click="openEdit(a)"
+              >
+                <Pencil :size="12" /> Edit
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-full border border-red-100 px-2.5 py-1 text-xs font-medium text-red-500 hover:bg-red-50"
+                @click="remove(a.id)"
+              >
+                <Trash2 :size="12" /> Delete
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
-  </div>
+  </AccountShell>
 </template>

@@ -3,12 +3,12 @@ import { onMounted, ref, computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   Package, Plus, Search, Edit, CheckCircle, AlertCircle,
-  SlidersHorizontal, X, ArrowUpDown,
+  SlidersHorizontal, X, ArrowUpDown, FileSpreadsheet, Trash2,
 } from 'lucide-vue-next'
 import type { Product } from '@zolido/types'
 import { seller, MEDIA_BASE } from '@/api'
 import { useAuthStore } from '@/stores/auth'
-import { formatINR, formatDate, resolveMediaUrl } from '@zolido/shared'
+import { extractApiError, formatINR, formatDate, resolveMediaUrl } from '@zolido/shared'
 
 const auth = useAuthStore()
 
@@ -90,9 +90,33 @@ const hasAnyFilter = computed(() =>
   !!(query.value || status.value || minPrice.value || maxPrice.value) || sort.value !== 'newest'
 )
 
+const actionError = ref('')
+const deletingId = ref('')
+
 async function submit(id: string) {
+  actionError.value = ''
   await seller.submitProduct(id).catch(() => {})
   await load()
+}
+
+function canDelete(p: Product) {
+  return p.status === 'draft' || p.status === 'rejected'
+}
+
+async function removeProduct(p: Product) {
+  if (!canDelete(p) || deletingId.value) return
+  const ok = window.confirm(`Delete “${p.title}”? This cannot be undone.`)
+  if (!ok) return
+  actionError.value = ''
+  deletingId.value = p.id
+  try {
+    await seller.deleteProduct(p.id)
+    await load()
+  } catch (e) {
+    actionError.value = extractApiError(e)
+  } finally {
+    deletingId.value = ''
+  }
 }
 
 function statusClass(s: string) {
@@ -134,9 +158,14 @@ function onSearch() {
         <h1 class="page-title">Products</h1>
         <p class="mt-0.5 text-sm text-stone-500">{{ total }} product{{ total === 1 ? '' : 's' }} in your catalogue</p>
       </div>
-      <RouterLink v-if="auth.isApproved" to="/products/new" class="btn-primary">
-        <Plus :size="15" /> Add Product
-      </RouterLink>
+      <div v-if="auth.isApproved" class="flex flex-wrap items-center gap-2">
+        <RouterLink to="/products/new?mode=single" class="btn-primary">
+          <Plus :size="15" /> Add single product
+        </RouterLink>
+        <RouterLink to="/products/import" class="btn-ghost">
+          <FileSpreadsheet :size="15" /> Add many products
+        </RouterLink>
+      </div>
     </div>
 
     <!-- Approval-pending notice: listing is blocked until an admin approves -->
@@ -241,6 +270,10 @@ function onSearch() {
       </div>
     </div>
 
+    <p v-if="actionError" class="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
+      {{ actionError }}
+    </p>
+
     <!-- Loading -->
     <div v-if="loading" class="space-y-2">
       <div v-for="i in 6" :key="i" class="skeleton h-14 w-full rounded-lg" />
@@ -258,7 +291,14 @@ function onSearch() {
       <button v-if="products.length && hasAnyFilter" class="btn-ghost btn-sm mt-4" @click="clearFilters">
         <X :size="13" /> Clear filters
       </button>
-      <RouterLink v-else-if="auth.isApproved" to="/products/new" class="btn-primary btn-sm mt-4">Add Product</RouterLink>
+      <div v-else-if="auth.isApproved" class="mt-4 flex flex-wrap items-center justify-center gap-2">
+        <RouterLink to="/products/new?mode=single" class="btn-primary btn-sm">
+          <Plus :size="14" /> Add single product
+        </RouterLink>
+        <RouterLink to="/products/import" class="btn-ghost btn-sm">
+          <FileSpreadsheet :size="14" /> Add many products
+        </RouterLink>
+      </div>
     </div>
 
     <!-- Mobile cards -->
@@ -287,6 +327,13 @@ function onSearch() {
                 class="text-xs font-medium text-emerald-600"
                 @click="submit(p.id)"
               >Submit</button>
+              <button
+                v-if="canDelete(p)"
+                type="button"
+                class="text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
+                :disabled="deletingId === p.id"
+                @click="removeProduct(p)"
+              >{{ deletingId === p.id ? 'Deleting…' : 'Delete' }}</button>
             </div>
           </div>
         </div>
@@ -336,6 +383,16 @@ function onSearch() {
                   @click="submit(p.id)"
                 >
                   <CheckCircle :size="13" /> Submit
+                </button>
+                <button
+                  v-if="canDelete(p)"
+                  type="button"
+                  class="flex items-center gap-1 text-xs text-red-600 hover:text-red-700 disabled:opacity-50"
+                  :disabled="deletingId === p.id"
+                  :aria-label="`Delete ${p.title}`"
+                  @click="removeProduct(p)"
+                >
+                  <Trash2 :size="13" /> {{ deletingId === p.id ? '…' : 'Delete' }}
                 </button>
               </div>
             </td>

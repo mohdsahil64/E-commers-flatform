@@ -27,6 +27,7 @@ func (h *Handler) RegisterPublic(r fiber.Router) {
 func (h *Handler) RegisterAdmin(r fiber.Router) {
 	r.Get("/collections", auth.RequirePermission(auth.PermCollectionManage), h.adminListCollections)
 	r.Post("/collections", auth.RequirePermission(auth.PermCollectionManage), h.createCollection)
+	r.Put("/collections/:id", auth.RequirePermission(auth.PermCollectionManage), h.updateCollection)
 	r.Post("/collections/:id/products", auth.RequirePermission(auth.PermCollectionManage), h.addProduct)
 	r.Get("/banners", auth.RequirePermission(auth.PermBannerManage), h.adminListBanners)
 	r.Post("/banners", auth.RequirePermission(auth.PermBannerManage), h.createBanner)
@@ -92,6 +93,8 @@ type createCollectionBody struct {
 	Description string `json:"description"`
 	Type        string `json:"type"`
 	Kind        string `json:"kind"`
+	ImageKey    string `json:"image_key"`
+	IsActive    *bool  `json:"is_active"`
 }
 
 func (h *Handler) createCollection(c *fiber.Ctx) error {
@@ -100,12 +103,34 @@ func (h *Handler) createCollection(c *fiber.Ctx) error {
 		return httpx.BadRequest("validation_failed", "Collection name is required")
 	}
 	id, err := h.repo.CreateCollection(c.Context(), Collection{
-		Name: b.Name, Slug: slugify(b.Name), Description: b.Description, Type: b.Type, Kind: b.Kind,
+		Name: b.Name, Slug: slugify(b.Name), Description: b.Description, Type: b.Type, Kind: b.Kind, ImageKey: b.ImageKey,
 	})
 	if err != nil {
 		return err
 	}
 	return httpx.Created(c, fiber.Map{"id": id})
+}
+
+func (h *Handler) updateCollection(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if id == "" {
+		return httpx.BadRequest("validation_failed", "Collection id is required")
+	}
+	var b createCollectionBody
+	if err := c.BodyParser(&b); err != nil || b.Name == "" {
+		return httpx.BadRequest("validation_failed", "Collection name is required")
+	}
+	active := true
+	if b.IsActive != nil {
+		active = *b.IsActive
+	}
+	if err := h.repo.UpdateCollection(c.Context(), Collection{
+		ID: id, Name: b.Name, Description: b.Description, Type: b.Type, Kind: b.Kind,
+		ImageKey: b.ImageKey, IsActive: active,
+	}); err != nil {
+		return err
+	}
+	return httpx.Message(c, "Collection updated")
 }
 
 type addProductBody struct {

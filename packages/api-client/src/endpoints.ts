@@ -196,6 +196,16 @@ export const sellerApi = (c: ApiClient) => ({
   addProductSize: (id: string, size: string, quantity: number) =>
     c.post<void>(`/seller/products/${id}/sizes`, { size, quantity }),
   submitProduct: (id: string) => c.post<void>(`/seller/products/${id}/submit`),
+  /** Permanently delete a draft or rejected product. */
+  deleteProduct: (id: string) => c.del<void>(`/seller/products/${id}`),
+  /** Bulk-create draft products from a CSV (no images). */
+  importProductsCsv: (file: File) =>
+    c.uploadFile<{
+      total: number
+      created: number
+      failed: number
+      results: Array<{ row: number; title?: string; ok: boolean; product_id?: string; error?: string }>
+    }>('/seller/products/import-csv', file),
   // Upload an image file; returns the storage key + URL to attach to a product.
   uploadImage: (file: File) => c.uploadFile<{ key: string; url: string; size: number }>('/seller/uploads', file),
 
@@ -291,6 +301,7 @@ export const adminApi = (c: ApiClient) => ({
 
   collections: () => c.get<Collection[]>('/admin/collections'),
   createCollection: (body: Record<string, unknown>) => c.post<{ id: string }>('/admin/collections', body),
+  updateCollection: (id: string, body: Record<string, unknown>) => c.put<void>(`/admin/collections/${id}`, body),
   banners: () => c.get<Banner[]>('/admin/banners'),
   createBanner: (body: Record<string, unknown>) => c.post<{ id: string }>('/admin/banners', body),
   updateBanner: (id: string, body: Record<string, unknown>) => c.put<void>(`/admin/banners/${id}`, body),

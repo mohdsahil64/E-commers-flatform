@@ -328,6 +328,23 @@ func (r *ProductRepository) SubmitForReview(ctx context.Context, productID, sell
 	return nil
 }
 
+// DeleteSellerProduct permanently removes a seller-owned draft or rejected
+// product. Cascades remove images, variants, listings, and inventory. Returns
+// ErrNotFound when the product is missing, not owned, or not deletable.
+func (r *ProductRepository) DeleteSellerProduct(ctx context.Context, productID, sellerID string) error {
+	ct, err := r.pool.Exec(ctx, `
+		DELETE FROM products
+		WHERE id = $1 AND created_by_seller = $2 AND status IN ('draft','rejected')`,
+		productID, sellerID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // SetApprovalStatus is used by admin to approve/reject/suspend a product.
 func (r *ProductRepository) SetApprovalStatus(ctx context.Context, productID, status, reason, adminID string) error {
 	ct, err := r.pool.Exec(ctx, `

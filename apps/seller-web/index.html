@@ -6,10 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 
     <!-- Favicons (ICO/PNG first for reliable rendering; SVG as progressive enhancement) -->
-    <link rel="icon" type="image/x-icon" href="%BASE_URL%favicon.ico?v=4" />
-    <link rel="icon" type="image/png" sizes="96x96" href="%BASE_URL%favicon-96x96.png?v=4" />
-    <link rel="shortcut icon" href="%BASE_URL%favicon.ico?v=4" />
-    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%apple-touch-icon.png?v=4" />
+    <link rel="icon" type="image/png" href="%BASE_URL%favicon-96x96.png?v=5" />
+    <link rel="icon" type="image/png" sizes="96x96" href="%BASE_URL%favicon-96x96.png?v=5" />
+    <link rel="shortcut icon" href="%BASE_URL%favicon.ico?v=5" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%apple-touch-icon.png?v=5" />
     <link rel="manifest" href="%BASE_URL%site.webmanifest" />
     <meta name="apple-mobile-web-app-title" content="ZOLIDO Seller" />
     <!-- Matches seller desk stone-50 background under the notch / status bar -->
@@ -17,26 +17,84 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
-    <!-- SEO -->
-    <title>ZOLIDO · Seller Desk</title>
-    <meta name="description" content="Sell on ZOLIDO — manage your products, orders, shipments and settlements from one professional seller dashboard." />
-    <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://zolido.in/seller/" />
+    <!-- SEO: default copy is the public register page. The boot script below
+         swaps login / forgot-password, and noindexes the private desk. -->
+    <title>ZOLIDO Seller Register — Sell on ZOLIDO</title>
+    <meta name="description" content="ZOLIDO seller register. Create your ZOLIDO seller account and sell fashion online. List products, manage orders and get paid on ZOLIDO." />
+    <meta name="keywords" content="ZOLIDO seller, ZOLIDO seller register, sell on ZOLIDO, become a ZOLIDO seller, ZOLIDO seller sign up, ZOLIDO seller desk" />
+    <meta name="author" content="ZOLIDO" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href="https://zolido.in/seller/register" />
 
     <!-- Open Graph (Facebook, WhatsApp, LinkedIn) -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="ZOLIDO Seller Desk" />
-    <meta property="og:title" content="ZOLIDO · Seller Desk" />
-    <meta property="og:description" content="Sell on ZOLIDO — manage products, orders, shipments and settlements in one place." />
-    <meta property="og:url" content="https://zolido.in/seller/" />
+    <meta property="og:site_name" content="ZOLIDO Seller" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:title" content="ZOLIDO Seller Register — Sell on ZOLIDO" />
+    <meta property="og:description" content="ZOLIDO seller register. Create your ZOLIDO seller account and sell fashion online." />
+    <meta property="og:url" content="https://zolido.in/seller/register" />
     <meta property="og:image" content="https://zolido.in/seller/og-image.png" />
-    <meta property="og:image:alt" content="ZOLIDO Seller Desk" />
+    <meta property="og:image:alt" content="ZOLIDO Seller Register" />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="ZOLIDO · Seller Desk" />
-    <meta name="twitter:description" content="Sell on ZOLIDO — manage products, orders, shipments and settlements in one place." />
+    <meta name="twitter:title" content="ZOLIDO Seller Register — Sell on ZOLIDO" />
+    <meta name="twitter:description" content="ZOLIDO seller register. Create your ZOLIDO seller account and sell fashion online." />
     <meta name="twitter:image" content="https://zolido.in/seller/og-image.png" />
+    <script>
+      (function () {
+        var path = (location.pathname || '/').replace(/\/+$/, '') || '/'
+        var host = location.hostname
+        var origin = host === 'zolido.in' || host === 'www.zolido.in' ? 'https://zolido.in' : location.origin
+        var pages = {
+          '/seller/register': {
+            title: 'ZOLIDO Seller Register — Sell on ZOLIDO',
+            description: 'ZOLIDO seller register. Create your ZOLIDO seller account and sell fashion online. List products, manage orders and get paid on ZOLIDO.',
+            keywords: 'ZOLIDO seller, ZOLIDO seller register, sell on ZOLIDO, become a ZOLIDO seller, ZOLIDO seller sign up, ZOLIDO seller desk'
+          },
+          '/seller/login': {
+            title: 'ZOLIDO Seller Login',
+            description: 'ZOLIDO seller login. Sign in to your ZOLIDO seller desk to manage products, orders, shipments and settlements.',
+            keywords: 'ZOLIDO seller login, ZOLIDO seller sign in, sell on ZOLIDO, ZOLIDO seller desk'
+          },
+          '/seller/forgot-password': {
+            title: 'ZOLIDO Seller Forgot Password',
+            description: 'Reset your ZOLIDO seller password and get back to your seller desk.',
+            keywords: 'ZOLIDO seller forgot password, ZOLIDO seller reset password, ZOLIDO seller login'
+          }
+        }
+        function meta(attr, name, content) {
+          var el = document.head.querySelector('meta[' + attr + '="' + name + '"]')
+          if (!el) {
+            el = document.createElement('meta')
+            el.setAttribute(attr, name)
+            document.head.appendChild(el)
+          }
+          el.setAttribute('content', content)
+        }
+        var page = pages[path]
+        var canonical = document.head.querySelector('link[rel="canonical"]')
+        if (!page) {
+          document.title = 'ZOLIDO Seller Desk'
+          meta('name', 'robots', 'noindex, nofollow, noarchive')
+          meta('name', 'googlebot', 'noindex, nofollow, noarchive, nosnippet')
+          meta('name', 'keywords', '')
+          return
+        }
+        document.title = page.title
+        meta('name', 'description', page.description)
+        meta('name', 'keywords', page.keywords)
+        meta('name', 'robots', 'index, follow, max-image-preview:large, max-snippet:-1')
+        meta('name', 'googlebot', 'index, follow, max-image-preview:large, max-snippet:-1')
+        meta('property', 'og:title', page.title)
+        meta('property', 'og:description', page.description)
+        meta('property', 'og:url', origin + path)
+        meta('name', 'twitter:title', page.title)
+        meta('name', 'twitter:description', page.description)
+        if (canonical) canonical.setAttribute('href', origin + path)
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

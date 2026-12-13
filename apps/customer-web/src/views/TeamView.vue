@@ -5,9 +5,6 @@ import type { TeamMember } from '@zolido/types'
 import { pub, MEDIA_BASE } from '@/api'
 import { resolveMediaUrl } from '@zolido/shared'
 import PageBack from '@/components/PageBack.vue'
-import { useSeo } from '@/composables/useSeo'
-
-useSeo({ title: 'Team & Management', description: 'Meet the people leading ZOLIDO.' })
 
 const members = ref<TeamMember[]>([])
 const loading = ref(true)

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref, computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import {
   ChevronRight, ChevronLeft, Save, Send, Info, UploadCloud, X, Star, Loader2,
+  Plus, FileSpreadsheet, ArrowLeft, Check, Trash2,
 } from 'lucide-vue-next'
 import type { Gender, Category } from '@zolido/types'
 import { seller, api, MEDIA_BASE } from '@/api'
@@ -14,17 +15,31 @@ const router  = useRouter()
 const editing = computed(() => !!route.params.id)
 const pub     = publicApi(api)
 
+// New product: pick single vs CSV first (no separate nav item for CSV).
+// ?mode=single skips the chooser (e.g. from Products "Add single product").
+const addMode = ref<'choose' | 'single'>(
+  editing.value || route.query.mode === 'single' ? 'single' : 'choose',
+)
+
 const step   = ref(1)
-const STEPS  = ['Basics', 'Category', 'Pricing & Stock', 'Review']
+const STEPS  = [
+  { key: 'basics',  label: 'Basics',          hint: 'Name, brand & photos' },
+  { key: 'type',    label: 'Type',            hint: 'Category, season, gender' },
+  { key: 'pricing', label: 'Pricing & Stock', hint: 'Price and sizes' },
+  { key: 'review',  label: 'Review',          hint: 'Check & submit' },
+] as const
+
+const productStatus = ref('')
+const deleting = ref(false)
 
 // Product "type" categories the seller picks from. Slugs match the backend
 // gender-neutral categories (resolved/created server-side by slug).
 const TYPE_CATEGORIES = [
-  { slug: 'upperwear',  label: 'Upperwear' },
-  { slug: 'bottomwear', label: 'Bottomwear' },
-  { slug: 'innerwear',  label: 'Innerwear' },
-  { slug: 'underwear',  label: 'Underwear' },
-  { slug: 'shoes',      label: 'Shoes' },
+  { slug: 'upperwear',  label: 'Upperwear',  desc: 'Shirts, tees, jackets' },
+  { slug: 'bottomwear', label: 'Bottomwear', desc: 'Jeans, trousers, shorts' },
+  { slug: 'innerwear',  label: 'Innerwear',  desc: 'Vests, thermals' },
+  { slug: 'underwear',  label: 'Underwear',  desc: 'Briefs, boxers' },
+  { slug: 'shoes',      label: 'Shoes',      desc: 'Footwear' },
 ]
 const SEASONS = [
   { value: 'all',    label: 'All season' },
@@ -110,6 +125,7 @@ onMounted(async () => {
   if (editing.value) {
     const p = await seller.product(route.params.id as string).catch(() => null)
     if (p) {
+      productStatus.value    = p.status || ''
       form.value.title       = p.title
       form.value.description = p.description
       form.value.brand       = p.brand_name || ''
@@ -249,255 +265,366 @@ async function save(submit = false) {
     saving.value = false
   }
 }
+
+const canDeleteProduct = computed(() =>
+  editing.value && (productStatus.value === 'draft' || productStatus.value === 'rejected'),
+)
+
+const progressPct = computed(() => Math.round((step.value / STEPS.length) * 100))
+
+async function deleteProduct() {
+  if (!canDeleteProduct.value || deleting.value) return
+  const ok = window.confirm('Delete this product? This cannot be undone.')
+  if (!ok) return
+  deleting.value = true
+  error.value = ''
+  try {
+    await seller.deleteProduct(route.params.id as string)
+    router.push('/products')
+  } catch (e) {
+    error.value = extractApiError(e)
+  } finally {
+    deleting.value = false
+  }
+}
+
+function goToStep(n: number) {
+  if (n < step.value) step.value = n
+}
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl">
+  <div class="mx-auto max-w-xl pb-8">
+    <RouterLink to="/products" class="mb-3 inline-flex items-center gap-1 text-sm text-stone-500 hover:text-ink">
+      <ArrowLeft :size="15" /> Back to products
+    </RouterLink>
+
     <!-- Header -->
-    <div class="mb-4">
-      <h1 class="text-lg font-semibold text-ink sm:text-xl">{{ editing ? 'Edit Product' : 'Add Product' }}</h1>
-      <p class="mt-0.5 text-xs text-stone-500">Products need admin approval before going live.</p>
+    <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-semibold text-ink sm:text-xl">{{ editing ? 'Edit Product' : 'Add Product' }}</h1>
+        <p class="mt-0.5 text-xs text-stone-500">
+          {{ !editing && addMode === 'choose'
+            ? 'Don’t know CSV? Use “Add many products” → Easy fill (Simple).'
+            : 'Products need admin approval before going live.' }}
+        </p>
+      </div>
+      <button
+        v-if="canDeleteProduct"
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+        :disabled="deleting || saving"
+        @click="deleteProduct"
+      >
+        <Trash2 :size="13" /> {{ deleting ? 'Deleting…' : 'Delete draft' }}
+      </button>
     </div>
 
-    <!-- Step indicator -->
-    <div class="mb-5 flex items-center gap-1 overflow-x-auto pb-1">
-      <template v-for="(s, i) in STEPS" :key="i">
+    <!-- Choose: single product vs many (new products only) -->
+    <div v-if="!editing && addMode === 'choose'" class="space-y-3">
+      <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+        <strong>Tip:</strong> If you don’t know CSV / Excel, choose <strong>Add many products</strong> —
+        you can fill a simple form there. CSV is optional.
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2">
         <button
           type="button"
-          :class="[
-            'flex shrink-0 items-center gap-1 text-[11px] transition-colors',
-            step === i + 1 ? 'font-semibold text-ink' : step > i + 1 ? 'text-emerald-600' : 'text-stone-400'
-          ]"
-          @click="step > i + 1 && (step = i + 1)"
+          class="card flex flex-col items-start gap-2 p-4 text-left transition-colors hover:border-ink/30 hover:bg-stone-50"
+          @click="addMode = 'single'"
         >
-          <span :class="[
-            'flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold',
-            step === i+1 ? 'bg-ink text-white' : step > i+1 ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-400'
-          ]">{{ i+1 }}</span>
-          <span class="hidden xs:block">{{ s }}</span>
+          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-white">
+            <Plus :size="18" />
+          </span>
+          <span class="text-sm font-semibold text-ink">Add single product</span>
+          <span class="text-xs text-stone-500">One product — step-by-step form.</span>
         </button>
-        <div v-if="i < STEPS.length-1" class="h-px w-3 shrink-0 bg-stone-200 sm:flex-1" />
-      </template>
+        <RouterLink
+          to="/products/import"
+          class="card flex flex-col items-start gap-2 p-4 text-left transition-colors hover:border-ink/30 hover:bg-stone-50"
+        >
+          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-stone-100 text-ink">
+            <FileSpreadsheet :size="18" />
+          </span>
+          <span class="text-sm font-semibold text-ink">Add many products</span>
+          <span class="text-xs text-stone-500">Don’t know CSV? Use Easy fill (Simple). CSV is optional.</span>
+        </RouterLink>
+      </div>
     </div>
 
-    <div class="card space-y-4 p-4">
-
-      <!-- STEP 1: Basics (title, description, brand, images) -->
-      <div v-show="step === 1" class="space-y-3.5">
-        <div>
-          <label class="label" for="title">Product Title <span class="text-red-500">*</span></label>
-          <input id="title" v-model="form.title" class="input" placeholder="e.g. Classic Oxford Shirt" required />
+    <template v-else>
+      <!-- Progress -->
+      <div class="mb-5 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <p class="text-sm font-semibold text-ink">{{ STEPS[step - 1].label }}</p>
+          <p class="text-xs text-stone-500">Step {{ step }} of {{ STEPS.length }}</p>
         </div>
-        <div>
-          <label class="label" for="description">Description</label>
-          <textarea id="description" v-model="form.description" class="textarea" rows="3" placeholder="Fabric, fit, care…" />
-        </div>
-        <div>
-          <label class="label" for="brand">Brand <span class="text-red-500">*</span></label>
-          <input id="brand" v-model="form.brand" class="input" placeholder="Type your brand name, e.g. Nike" required />
-          <p class="field-hint">Enter the brand this product is sold under.</p>
-        </div>
-
-        <!-- Images live right here in the first step (at least one required) -->
-        <div>
-          <label class="label">Product Images <span class="text-red-500">*</span></label>
-          <p class="field-hint mb-2">Add at least one. Up to {{ MAX_IMAGES }} images, max {{ MAX_IMAGE_MB }}MB each. The first is the main photo.</p>
-
-          <div v-if="images.length" class="mb-2.5 grid grid-cols-3 gap-2 xs:grid-cols-4">
-            <div
-              v-for="(img, i) in images" :key="img.key"
-              class="group relative aspect-square overflow-hidden rounded-md border border-stone-200 bg-stone-50"
-            >
-              <img :src="img.url" :alt="img.alt || 'Product image'" class="h-full w-full object-cover" />
-              <span v-if="i === 0" class="absolute left-1 top-1 rounded bg-ink px-1.5 py-0.5 text-[9px] font-semibold text-white">Main</span>
-              <div class="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-black/45 px-1.5 py-1 opacity-0 transition-opacity group-hover:opacity-100">
-                <button v-if="i !== 0" type="button" class="text-[10px] text-white hover:underline" @click="makePrimary(i)">
-                  <Star :size="10" class="mr-0.5 inline" />Main
-                </button>
-                <span v-else />
-                <button type="button" class="text-white hover:text-red-300" aria-label="Remove image" @click="removeImage(i)">
-                  <X :size="13" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <label
-            v-if="images.length < MAX_IMAGES"
-            class="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed border-stone-300 bg-stone-50 px-4 py-5 text-center transition-colors hover:border-stone-400"
-          >
-            <Loader2 v-if="uploading" :size="20" class="animate-spin text-stone-400" />
-            <UploadCloud v-else :size="20" class="text-stone-400" />
-            <span class="text-xs font-medium text-stone-600">{{ uploading ? 'Uploading…' : 'Tap to upload images' }}</span>
-            <span class="text-[11px] text-stone-400">PNG, JPG, WEBP · up to {{ MAX_IMAGE_MB }}MB</span>
-            <input type="file" accept="image/*" multiple class="hidden" :disabled="uploading" @change="onFiles" />
-          </label>
-
-          <p v-if="uploadErr" class="field-hint text-red-500">{{ uploadErr }}</p>
-        </div>
-      </div>
-
-      <!-- STEP 2: Category -->
-      <div v-show="step === 2" class="space-y-4">
-        <div>
-          <label class="label">Product Type <span class="text-red-500">*</span></label>
-          <p class="field-hint mb-1.5">Customers browse and filter by this on the store.</p>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="t in TYPE_CATEGORIES" :key="t.slug"
-              type="button"
-              :class="['rounded-md border px-3 py-1.5 text-xs font-medium transition-colors', selectedTypeSlug === t.slug ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500']"
-              @click="pickType(t.slug)"
-            >{{ t.label }}</button>
-          </div>
-        </div>
-
-        <div>
-          <label class="label">Season</label>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="s in SEASONS" :key="s.value"
-              type="button"
-              :class="['rounded-md border px-3 py-1.5 text-xs font-medium transition-colors', form.season === s.value ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500']"
-              @click="form.season = s.value"
-            >{{ s.label }}</button>
-          </div>
-        </div>
-
-        <div>
-          <label class="label">Gender <span class="font-normal text-stone-400">(optional)</span></label>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              :class="['rounded-md border px-3 py-1.5 text-xs font-medium transition-colors', !form.gender_id ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500']"
-              @click="form.gender_id = ''"
-            >Unisex</button>
-            <button
-              v-for="g in genders" :key="g.id"
-              type="button"
-              :class="['rounded-md border px-3 py-1.5 text-xs font-medium transition-colors', form.gender_id === g.id ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500']"
-              @click="form.gender_id = g.id"
-            >{{ g.name }}</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- STEP 3: Pricing & Stock -->
-      <div v-show="step === 3" class="space-y-3.5">
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label class="label">MRP (₹) <span class="text-red-500">*</span></label>
-            <input v-model.number="form.mrp" type="number" min="0" inputmode="numeric" class="input" required />
-          </div>
-          <div>
-            <label class="label">Selling Price (₹) <span class="text-red-500">*</span></label>
-            <input v-model.number="form.selling_price" type="number" min="0" inputmode="numeric" class="input" required />
-          </div>
-        </div>
-        <div v-if="off > 0" class="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
-          <Info :size="14" class="shrink-0 text-emerald-600" />
-          <p class="text-xs text-emerald-700">Offer: <strong>{{ off }}% off</strong> from MRP</p>
-        </div>
-        <div v-else-if="form.selling_price > form.mrp && form.mrp > 0" class="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2">
-          <Info :size="14" class="shrink-0 text-red-600" />
-          <p class="text-xs text-red-700">Selling price can't be higher than MRP.</p>
-        </div>
-
-        <!-- Size-wise stock (create only; edit stock from Inventory) -->
-        <div v-if="!editing">
-          <label class="label">Stock by Size <span class="text-red-500">*</span></label>
-          <p class="field-hint mb-2">
-            {{ sizeSetLabel }} for <span class="capitalize">{{ selectedTypeSlug || 'this product' }}</span>.
-            Pick the sizes you stock, then enter how many pieces of each.
-          </p>
-          <div class="mb-3 flex flex-wrap gap-1.5">
-            <button
-              v-for="sz in sizeOptions" :key="sz"
-              type="button"
-              :class="['rounded-md border px-3 py-1.5 text-xs font-medium transition-colors', sz in sizeStock ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500']"
-              @click="toggleSize(sz)"
-            >{{ sz }}</button>
-          </div>
-
-          <div v-if="selectedSizes.length" class="space-y-2">
-            <div v-for="sz in selectedSizes" :key="sz" class="flex items-center gap-3">
-              <span class="w-12 shrink-0 text-sm font-medium text-ink">{{ sz }}</span>
-              <input
-                v-model.number="sizeStock[sz]"
-                type="number" min="0" inputmode="numeric"
-                class="input flex-1"
-                :placeholder="`Qty for ${sz}`"
-              />
-              <button type="button" class="shrink-0 rounded p-1 text-stone-400 hover:text-red-500" :aria-label="`Remove ${sz}`" @click="toggleSize(sz)">
-                <X :size="15" />
-              </button>
-            </div>
-            <p class="pt-1 text-xs text-stone-500">Total: <strong class="text-ink">{{ totalStock }}</strong> pcs across {{ selectedSizes.length }} size(s)</p>
-          </div>
-          <p v-else class="text-xs text-stone-400">No sizes selected yet.</p>
-        </div>
-
-        <div v-else class="rounded-md border border-stone-200 bg-stone-50 p-3 text-xs text-stone-600">
-          Per-size stock is managed on the <strong>Inventory</strong> page. This form updates product details &amp; price only.
-        </div>
-      </div>
-
-      <!-- STEP 4: Review -->
-      <div v-show="step === 4" class="space-y-3">
-        <h3 class="text-sm font-semibold text-ink">Review before {{ editing ? 'saving' : 'submitting' }}</h3>
-
-        <div v-if="images.length" class="flex gap-1.5 overflow-x-auto pb-1">
-          <img
-            v-for="img in images" :key="img.key"
-            :src="img.url" alt="" class="h-16 w-12 shrink-0 rounded-md border border-stone-200 object-cover"
+        <div class="mb-4 h-1.5 overflow-hidden rounded-full bg-stone-100">
+          <div
+            class="h-full rounded-full bg-ink transition-all duration-300 ease-out"
+            :style="{ width: `${progressPct}%` }"
           />
         </div>
-
-        <div class="rounded-md border border-stone-200 p-3 text-xs">
-          <div class="flex justify-between py-1"><span class="text-stone-500">Title</span><span class="text-right font-medium">{{ form.title || '—' }}</span></div>
-          <div class="flex justify-between py-1"><span class="text-stone-500">Brand</span><span>{{ form.brand || '—' }}</span></div>
-          <div class="flex justify-between py-1"><span class="text-stone-500">Type</span><span class="capitalize">{{ selectedTypeSlug || '—' }}</span></div>
-          <div class="flex justify-between py-1"><span class="text-stone-500">Season</span><span class="capitalize">{{ form.season }}</span></div>
-          <div class="flex justify-between py-1"><span class="text-stone-500">Gender</span><span>{{ genders.find(g=>g.id===form.gender_id)?.name || 'Unisex' }}</span></div>
-          <div class="flex justify-between py-1"><span class="text-stone-500">Price</span><span>₹{{ form.selling_price }} <span v-if="off>0" class="text-emerald-600">({{ off }}% off)</span></span></div>
-          <div v-if="!editing" class="flex justify-between gap-3 py-1">
-            <span class="text-stone-500">Stock</span>
-            <span class="text-right">
-              <template v-if="selectedSizes.length">
-                <span v-for="sz in selectedSizes" :key="sz" class="ml-1 inline-block">{{ sz }}: {{ sizeStock[sz] || 0 }}</span>
-                <span class="block text-stone-400">Total {{ totalStock }} pcs</span>
-              </template>
-              <template v-else>—</template>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button
+            v-for="(s, i) in STEPS"
+            :key="s.key"
+            type="button"
+            class="rounded-lg px-1 py-2 text-center transition-colors"
+            :class="step === i + 1
+              ? 'bg-ink text-white'
+              : step > i + 1
+                ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                : 'bg-stone-50 text-stone-400'"
+            :disabled="i + 1 > step"
+            @click="goToStep(i + 1)"
+          >
+            <span
+              class="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold"
+              :class="step === i + 1
+                ? 'bg-white/20 text-white'
+                : step > i + 1
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-stone-200/80 text-stone-500'"
+            >
+              <Check v-if="step > i + 1" :size="12" />
+              <template v-else>{{ i + 1 }}</template>
             </span>
+            <span class="block text-[10px] font-medium leading-tight sm:text-[11px]">{{ s.label }}</span>
+          </button>
+        </div>
+        <p class="mt-3 text-xs text-stone-500">{{ STEPS[step - 1].hint }}</p>
+      </div>
+
+      <div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+        <!-- STEP 1: Basics -->
+        <div v-show="step === 1" class="space-y-4">
+          <div>
+            <label class="label" for="title">Product title <span class="text-red-500">*</span></label>
+            <input id="title" v-model="form.title" class="input" placeholder="e.g. Classic Oxford Shirt" required />
           </div>
-          <div class="flex justify-between py-1"><span class="text-stone-500">Images</span><span>{{ images.length }}</span></div>
+          <div>
+            <label class="label" for="brand">Brand <span class="text-red-500">*</span></label>
+            <input id="brand" v-model="form.brand" class="input" placeholder="Your brand name" required />
+          </div>
+          <div>
+            <label class="label" for="description">Description <span class="font-normal text-stone-400">optional</span></label>
+            <textarea id="description" v-model="form.description" class="textarea" rows="3" placeholder="Fabric, fit, care…" />
+          </div>
+
+          <div>
+            <label class="label">Photos <span class="text-red-500">*</span></label>
+            <p class="field-hint mb-2">At least one photo. First image is the main photo. Max {{ MAX_IMAGES }}, {{ MAX_IMAGE_MB }}MB each.</p>
+
+            <div v-if="images.length" class="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <div
+                v-for="(img, i) in images" :key="img.key"
+                class="group relative aspect-square overflow-hidden rounded-lg border border-stone-200 bg-stone-50"
+              >
+                <img :src="img.url" :alt="img.alt || 'Product image'" class="h-full w-full object-cover" />
+                <span v-if="i === 0" class="absolute left-1.5 top-1.5 rounded-md bg-ink px-1.5 py-0.5 text-[9px] font-semibold text-white">Main</span>
+                <div class="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1.5 pt-4 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+                  <button v-if="i !== 0" type="button" class="text-[10px] font-medium text-white" @click="makePrimary(i)">
+                    <Star :size="10" class="mr-0.5 inline" />Main
+                  </button>
+                  <span v-else />
+                  <button type="button" class="rounded bg-white/15 p-0.5 text-white hover:bg-white/25" aria-label="Remove image" @click="removeImage(i)">
+                    <X :size="13" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <label
+              v-if="images.length < MAX_IMAGES"
+              class="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-stone-300 bg-stone-50/80 px-4 py-6 text-center transition-colors hover:border-stone-400 hover:bg-stone-50"
+            >
+              <Loader2 v-if="uploading" :size="22" class="animate-spin text-stone-400" />
+              <UploadCloud v-else :size="22" class="text-stone-400" />
+              <span class="text-sm font-medium text-stone-700">{{ uploading ? 'Uploading…' : 'Tap to upload photos' }}</span>
+              <span class="text-[11px] text-stone-400">PNG, JPG, WEBP</span>
+              <input type="file" accept="image/*" multiple class="hidden" :disabled="uploading" @change="onFiles" />
+            </label>
+            <p v-if="uploadErr" class="field-hint text-red-500">{{ uploadErr }}</p>
+          </div>
         </div>
-        <div class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
-          <Info :size="13" class="mt-0.5 shrink-0" />
-          Submitting sends the product to admin review before it appears on the marketplace.
+
+        <!-- STEP 2: Type -->
+        <div v-show="step === 2" class="space-y-5">
+          <div>
+            <label class="label">Product type <span class="text-red-500">*</span></label>
+            <p class="field-hint mb-2">Customers filter by this on the store.</p>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                v-for="t in TYPE_CATEGORIES" :key="t.slug"
+                type="button"
+                class="rounded-xl border px-3.5 py-3 text-left transition-all"
+                :class="selectedTypeSlug === t.slug
+                  ? 'border-ink bg-ink text-white shadow-sm'
+                  : 'border-stone-200 bg-stone-50/50 text-ink hover:border-stone-300 hover:bg-white'"
+                @click="pickType(t.slug)"
+              >
+                <span class="block text-sm font-semibold">{{ t.label }}</span>
+                <span class="mt-0.5 block text-[11px]" :class="selectedTypeSlug === t.slug ? 'text-white/75' : 'text-stone-500'">{{ t.desc }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="label">Season</label>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="s in SEASONS" :key="s.value"
+                type="button"
+                class="rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors"
+                :class="form.season === s.value ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500'"
+                @click="form.season = s.value"
+              >{{ s.label }}</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="label">Gender <span class="font-normal text-stone-400">optional</span></label>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors"
+                :class="!form.gender_id ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500'"
+                @click="form.gender_id = ''"
+              >Unisex</button>
+              <button
+                v-for="g in genders" :key="g.id"
+                type="button"
+                class="rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors"
+                :class="form.gender_id === g.id ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500'"
+                @click="form.gender_id = g.id"
+              >{{ g.name }}</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 3: Pricing & Stock -->
+        <div v-show="step === 3" class="space-y-4">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label class="label">MRP (₹) <span class="text-red-500">*</span></label>
+              <input v-model.number="form.mrp" type="number" min="0" inputmode="numeric" class="input" required />
+            </div>
+            <div>
+              <label class="label">Selling price (₹) <span class="text-red-500">*</span></label>
+              <input v-model.number="form.selling_price" type="number" min="0" inputmode="numeric" class="input" required />
+            </div>
+          </div>
+          <div v-if="off > 0" class="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+            <Info :size="14" class="shrink-0 text-emerald-600" />
+            <p class="text-xs text-emerald-800">Customers see <strong>{{ off }}% off</strong> from MRP</p>
+          </div>
+          <div v-else-if="form.selling_price > form.mrp && form.mrp > 0" class="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5">
+            <Info :size="14" class="shrink-0 text-red-600" />
+            <p class="text-xs text-red-700">Selling price can’t be higher than MRP.</p>
+          </div>
+
+          <div v-if="!editing">
+            <label class="label">Stock by size <span class="text-red-500">*</span></label>
+            <p class="field-hint mb-2">
+              {{ sizeSetLabel }} for <span class="capitalize">{{ selectedTypeSlug || 'this product' }}</span>.
+              Tap sizes you sell, then enter quantity.
+            </p>
+            <div class="mb-3 flex flex-wrap gap-2">
+              <button
+                v-for="sz in sizeOptions" :key="sz"
+                type="button"
+                class="min-w-[2.5rem] rounded-lg border px-3 py-2 text-xs font-semibold transition-colors"
+                :class="sz in sizeStock ? 'border-ink bg-ink text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500'"
+                @click="toggleSize(sz)"
+              >{{ sz }}</button>
+            </div>
+
+            <div v-if="selectedSizes.length" class="space-y-2 rounded-xl border border-stone-100 bg-stone-50/80 p-3">
+              <div v-for="sz in selectedSizes" :key="sz" class="flex items-center gap-3">
+                <span class="w-10 shrink-0 text-sm font-semibold text-ink">{{ sz }}</span>
+                <input
+                  v-model.number="sizeStock[sz]"
+                  type="number" min="0" inputmode="numeric"
+                  class="input flex-1 bg-white"
+                  :placeholder="`Qty for ${sz}`"
+                />
+                <button type="button" class="shrink-0 rounded-md p-1.5 text-stone-400 hover:bg-white hover:text-red-500" :aria-label="`Remove ${sz}`" @click="toggleSize(sz)">
+                  <X :size="15" />
+                </button>
+              </div>
+              <p class="pt-1 text-xs text-stone-500">
+                Total <strong class="text-ink">{{ totalStock }}</strong> pcs · {{ selectedSizes.length }} size(s)
+              </p>
+            </div>
+            <p v-else class="rounded-xl border border-dashed border-stone-200 px-3 py-4 text-center text-xs text-stone-400">
+              Select at least one size above
+            </p>
+          </div>
+
+          <div v-else class="rounded-xl border border-stone-200 bg-stone-50 p-3.5 text-xs text-stone-600">
+            Per-size stock is managed on the <strong>Inventory</strong> page. This form updates product details &amp; price only.
+          </div>
+        </div>
+
+        <!-- STEP 4: Review -->
+        <div v-show="step === 4" class="space-y-4">
+          <div v-if="images.length" class="flex gap-2 overflow-x-auto pb-1">
+            <img
+              v-for="img in images" :key="img.key"
+              :src="img.url" alt="" class="h-20 w-14 shrink-0 rounded-lg border border-stone-200 object-cover"
+            />
+          </div>
+
+          <div class="divide-y divide-stone-100 rounded-xl border border-stone-200 text-sm">
+            <div class="flex justify-between gap-3 px-3.5 py-2.5"><span class="text-stone-500">Title</span><span class="text-right font-medium text-ink">{{ form.title || '—' }}</span></div>
+            <div class="flex justify-between gap-3 px-3.5 py-2.5"><span class="text-stone-500">Brand</span><span class="font-medium">{{ form.brand || '—' }}</span></div>
+            <div class="flex justify-between gap-3 px-3.5 py-2.5"><span class="text-stone-500">Type</span><span class="capitalize">{{ selectedTypeSlug || '—' }}</span></div>
+            <div class="flex justify-between gap-3 px-3.5 py-2.5"><span class="text-stone-500">Season</span><span class="capitalize">{{ form.season }}</span></div>
+            <div class="flex justify-between gap-3 px-3.5 py-2.5"><span class="text-stone-500">Gender</span><span>{{ genders.find(g => g.id === form.gender_id)?.name || 'Unisex' }}</span></div>
+            <div class="flex justify-between gap-3 px-3.5 py-2.5">
+              <span class="text-stone-500">Price</span>
+              <span>₹{{ form.selling_price }} <span v-if="off > 0" class="text-emerald-600">({{ off }}% off)</span></span>
+            </div>
+            <div v-if="!editing" class="flex justify-between gap-3 px-3.5 py-2.5">
+              <span class="text-stone-500">Stock</span>
+              <span class="text-right text-xs">
+                <template v-if="selectedSizes.length">
+                  <span v-for="sz in selectedSizes" :key="sz" class="ml-1 inline-block">{{ sz }}: {{ sizeStock[sz] || 0 }}</span>
+                  <span class="mt-0.5 block text-stone-400">Total {{ totalStock }} pcs</span>
+                </template>
+                <template v-else>—</template>
+              </span>
+            </div>
+            <div class="flex justify-between gap-3 px-3.5 py-2.5"><span class="text-stone-500">Photos</span><span>{{ images.length }}</span></div>
+          </div>
+
+          <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <Info :size="14" class="mt-0.5 shrink-0" />
+            Submit sends this product to admin review before it appears on ZOLIDO.
+          </div>
+        </div>
+
+        <p v-if="error" class="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-600">{{ error }}</p>
+
+        <!-- Navigation -->
+        <div class="mt-5 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
+          <button v-if="step > 1" type="button" class="btn-ghost" :disabled="saving" @click="step--">
+            <ChevronLeft :size="15" /> Back
+          </button>
+          <div class="flex-1" />
+          <button v-if="step < STEPS.length" type="button" class="btn-primary" @click="next">
+            Continue <ChevronRight :size="15" />
+          </button>
+          <template v-else>
+            <button type="button" class="btn-ghost" :disabled="saving" @click="save(false)">
+              <Save :size="15" /> Save draft
+            </button>
+            <button type="button" class="btn-primary" :disabled="saving" @click="save(true)">
+              <Send :size="15" /> {{ saving ? 'Saving…' : (editing ? 'Save & submit' : 'Submit for review') }}
+            </button>
+          </template>
         </div>
       </div>
-
-      <p v-if="error" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{{ error }}</p>
-
-      <!-- Navigation -->
-      <div class="flex items-center gap-2 border-t border-stone-100 pt-4">
-        <button v-if="step > 1" type="button" class="btn-ghost btn-sm" @click="step--">
-          <ChevronLeft :size="14" /> Back
-        </button>
-        <div class="flex-1" />
-        <button v-if="step < STEPS.length" type="button" class="btn-primary btn-sm" @click="next">
-          Continue <ChevronRight :size="14" />
-        </button>
-        <template v-else>
-          <button type="button" class="btn-ghost btn-sm" :disabled="saving" @click="save(false)">
-            <Save :size="14" /> Draft
-          </button>
-          <button type="button" class="btn-primary btn-sm" :disabled="saving" @click="save(true)">
-            <Send :size="14" /> {{ saving ? 'Saving…' : (editing ? 'Save & Submit' : 'Submit') }}
-          </button>
-        </template>
-      </div>
-    </div>
+    </template>
   </div>
 </template>

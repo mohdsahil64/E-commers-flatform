@@ -10,6 +10,9 @@ import { REDIRECT_KEY } from '@/router'
 const store  = useAuthStore()
 const router = useRouter()
 
+/** Customer login stays in OTP test mode for now (any phone + 123456). */
+const otpTestMode = import.meta.env.VITE_APP_ENV !== 'production'
+
 const step   = ref<'phone' | 'otp'>('phone')
 const phone  = ref('')
 const error  = ref('')
@@ -139,6 +142,16 @@ function onOtpPaste(e: ClipboardEvent) {
           <h1 class="text-center text-xl font-semibold tracking-tight text-ink sm:text-2xl">Login or Sign up</h1>
           <p class="mt-1.5 text-center text-sm text-stone-500">We'll send a one-time code to your mobile.</p>
 
+          <div
+            v-if="otpTestMode"
+            class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-950"
+          >
+            <p class="font-semibold">Test mode on</p>
+            <p class="mt-0.5 text-amber-900/90">
+              Use any mobile number. OTP is always <span class="font-semibold">123456</span> (no SMS).
+            </p>
+          </div>
+
           <form class="mt-7 space-y-5" @submit.prevent="sendOtp" novalidate>
             <div>
               <label class="label" for="phone">Mobile Number</label>
@@ -186,6 +199,10 @@ function onOtpPaste(e: ClipboardEvent) {
               <ArrowRight v-if="!store.loading" :size="15" />
             </button>
           </form>
+          <p class="mt-5 text-center text-xs text-stone-500">
+            Want to sell fashion?
+            <a href="/seller/register" class="font-medium text-ink underline">ZOLIDO Seller Register</a>
+          </p>
         </template>
 
         <!-- STEP 2: OTP -->
@@ -227,7 +244,10 @@ function onOtpPaste(e: ClipboardEvent) {
                 aria-label="OTP digit"
               />
             </div>
-            <p class="field-hint text-center">For testing, use code <span class="font-medium">123456</span>.</p>
+            <p v-if="otpTestMode" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs text-amber-950">
+              Test mode: enter <span class="font-semibold">123456</span>
+            </p>
+            <p v-else class="field-hint text-center">Enter the 6-digit code from SMS.</p>
 
             <div v-if="error" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
               {{ error }}

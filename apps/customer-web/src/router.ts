@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useSeo } from '@/composables/useSeo'
+import { seoForCustomerRoute } from '@/seo'
 
 // Key used to stash the intended destination in sessionStorage so it never
 // appears in the browser URL (cleaner UX + hides internal paths from users).
@@ -8,10 +10,14 @@ export const REDIRECT_KEY = '__zolido_customer_redirect__'
 // Customer Store routes. Public routes have no meta guard.
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
-  { path: '/men', name: 'men', component: () => import('@/views/ListingView.vue'), props: { gender: 'men' } },
-  { path: '/women', name: 'women', component: () => import('@/views/ListingView.vue'), props: { gender: 'women' } },
-  { path: '/boys', name: 'boys', component: () => import('@/views/ListingView.vue'), props: { gender: 'boys' } },
-  { path: '/girls', name: 'girls', component: () => import('@/views/ListingView.vue'), props: { gender: 'girls' } },
+  { path: '/men', name: 'men', component: () => import('@/views/GenderLandingView.vue'), props: { gender: 'men' } },
+  { path: '/women', name: 'women', component: () => import('@/views/GenderLandingView.vue'), props: { gender: 'women' } },
+  { path: '/boys', name: 'boys', component: () => import('@/views/GenderLandingView.vue'), props: { gender: 'boys' } },
+  { path: '/girls', name: 'girls', component: () => import('@/views/GenderLandingView.vue'), props: { gender: 'girls' } },
+  { path: '/men/shop', name: 'men-shop', component: () => import('@/views/ListingView.vue'), props: { gender: 'men' } },
+  { path: '/women/shop', name: 'women-shop', component: () => import('@/views/ListingView.vue'), props: { gender: 'women' } },
+  { path: '/boys/shop', name: 'boys-shop', component: () => import('@/views/ListingView.vue'), props: { gender: 'boys' } },
+  { path: '/girls/shop', name: 'girls-shop', component: () => import('@/views/ListingView.vue'), props: { gender: 'girls' } },
   { path: '/category/:slug', name: 'category', component: () => import('@/views/ListingView.vue') },
   { path: '/product/:slug', name: 'product', component: () => import('@/views/ProductView.vue') },
   { path: '/seller/:slug', name: 'seller-store', component: () => import('@/views/SellerStoreView.vue') },
@@ -70,9 +76,9 @@ router.beforeEach(async (to) => {
   return true
 })
 
-// Baseline SEO title from route meta. Data-driven pages (product, seller,
-// collection, search) refine this themselves once their content loads.
+// Baseline SEO for every public route (title, description, keywords, canonical).
+// Product, listing, search and seller-store pages refine this once their data loads.
+const { set: setSeo } = useSeo()
 router.afterEach((to) => {
-  const t = to.meta.title as string | undefined
-  document.title = t ? `${t} | ZOLIDO` : 'ZOLIDO — Premium Fashion & Lifestyle Marketplace'
+  setSeo(seoForCustomerRoute(to))
 })

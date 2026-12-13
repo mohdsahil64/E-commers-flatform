@@ -22,6 +22,8 @@ const imgLoaded = ref(false)
 
 const wishlisted = computed(() => wishlist.has(props.product.product_id))
 const wishlisting = computed(() => !!wishlist.busy[props.product.product_id])
+const hasRating = computed(() => (props.product.rating_count ?? 0) > 0 && (props.product.rating_avg ?? 0) > 0)
+const ratingLabel = computed(() => (props.product.rating_avg ?? 0).toFixed(1))
 
 async function toggleWishlist(e: MouseEvent) {
   e.preventDefault()
@@ -76,12 +78,11 @@ async function quickAdd(e: MouseEvent) {
 <template>
   <RouterLink
     :to="`/product/${product.slug}`"
-    class="group relative block overflow-hidden rounded-lg border border-stone-200 bg-white transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+    class="group relative flex h-full flex-col overflow-hidden rounded-lg border border-stone-200 bg-white transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
     :aria-label="product.title"
   >
-    <!-- Image container -->
-    <div class="relative aspect-[3/4] w-full overflow-hidden bg-stone-100">
-      <!-- Skeleton while loading -->
+    <!-- Image — fixed aspect so all cards match -->
+    <div class="relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-stone-100">
       <div v-if="!imgLoaded" class="skeleton absolute inset-0" />
 
       <img
@@ -97,18 +98,19 @@ async function quickAdd(e: MouseEvent) {
         No image
       </div>
 
-      <!-- Out of stock overlay -->
       <div v-if="product.in_stock === false" class="absolute inset-0 flex items-center justify-center bg-white/60">
         <span class="rounded bg-stone-900/85 px-2.5 py-1 text-xs font-semibold text-white">Out of Stock</span>
       </div>
 
-      <!-- Discount badge -->
-      <span v-if="off() > 0 && product.in_stock !== false" class="absolute left-2 top-2 rounded bg-accent px-1.5 py-0.5 text-xs font-semibold text-white">
+      <span
+        v-if="off() > 0 && product.in_stock !== false"
+        class="absolute left-2 top-2 rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white sm:text-xs"
+      >
         {{ off() }}% off
       </span>
 
-      <!-- Wishlist button -->
       <button
+        type="button"
         class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:pointer-events-none"
         :class="wishlisted ? 'text-red-500' : 'text-stone-400 hover:text-red-500'"
         :disabled="wishlisting"
@@ -119,9 +121,22 @@ async function quickAdd(e: MouseEvent) {
         <Heart :size="16" :class="[wishlisting ? 'animate-pulse' : '', wishlisted ? 'fill-current' : '']" />
       </button>
 
-      <!-- Quick add-to-cart (only when enabled, e.g. cart suggestions) -->
+      <!-- Rating badge on image — doesn’t change card height -->
+      <div
+        v-if="hasRating"
+        class="absolute bottom-2 left-2 flex items-center gap-1 rounded-md bg-white/95 px-1.5 py-0.5 shadow-sm ring-1 ring-black/5"
+        :aria-label="`Rated ${ratingLabel} from ${product.rating_count} reviews`"
+      >
+        <span class="text-[11px] font-bold tabular-nums text-ink">{{ ratingLabel }}</span>
+        <svg class="h-3 w-3 fill-amber-400 text-amber-400" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+        </svg>
+        <span class="text-[10px] font-medium text-stone-400">| {{ product.rating_count }}</span>
+      </div>
+
       <button
         v-if="addToCart && product.in_stock !== false"
+        type="button"
         class="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none"
         :class="added ? 'bg-emerald-500 text-white' : 'bg-accent text-white hover:bg-accent-dark'"
         :disabled="adding"
@@ -134,29 +149,17 @@ async function quickAdd(e: MouseEvent) {
       </button>
     </div>
 
-    <!-- Info -->
-    <div :class="compact ? 'p-2' : 'p-3'">
-      <p class="text-xs uppercase tracking-wide text-stone-400 truncate">{{ product.brand_name || '—' }}</p>
-      <p class="mt-0.5 truncate text-sm font-medium text-ink leading-snug">{{ product.title }}</p>
+    <!-- Info — fixed structure so all cards stay equal height -->
+    <div class="flex min-h-[4.75rem] flex-1 flex-col" :class="compact ? 'p-2' : 'p-3'">
+      <p class="truncate text-[10px] uppercase tracking-wide text-stone-400">{{ product.brand_name || '—' }}</p>
+      <p class="mt-0.5 line-clamp-2 min-h-[2.25rem] text-sm font-medium leading-snug text-ink">{{ product.title }}</p>
 
-      <!-- Rating -->
-      <div v-if="product.rating_avg > 0" class="mt-1 flex items-center gap-1">
-        <span class="text-xs font-medium text-stone-700">{{ product.rating_avg.toFixed(1) }}</span>
-        <div class="flex text-amber-400">
-          <svg v-for="i in 5" :key="i" :class="['h-3 w-3', i <= Math.round(product.rating_avg) ? 'fill-current' : 'fill-stone-200 text-stone-200']" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
-          </svg>
-        </div>
-        <span class="text-xs text-stone-400">({{ product.rating_count }})</span>
+      <div class="mt-auto flex items-baseline gap-1.5 pt-1.5">
+        <span class="text-sm font-semibold tabular-nums text-ink">{{ formatINR(product.min_price) }}</span>
+        <span v-if="off() > 0" class="text-[11px] tabular-nums text-stone-400 line-through">{{ formatINR(product.mrp) }}</span>
       </div>
 
-      <!-- Price row -->
-      <div class="mt-1.5 flex items-baseline gap-2 flex-wrap">
-        <span class="text-sm font-semibold text-ink">{{ formatINR(product.min_price) }}</span>
-        <span v-if="off() > 0" class="text-xs text-stone-400 line-through">{{ formatINR(product.mrp) }}</span>
-      </div>
-
-      <p v-if="!compact" class="mt-1 text-xs text-stone-400 truncate">{{ product.seller_name }}</p>
+      <p v-if="!compact" class="mt-1 truncate text-xs text-stone-400">{{ product.seller_name }}</p>
     </div>
   </RouterLink>
 </template>

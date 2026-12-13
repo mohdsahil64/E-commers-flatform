@@ -30,7 +30,7 @@ async function submit() {
 
 <template>
   <AuthShell
-    title="Sign in to your store"
+    title="ZOLIDO Seller Login"
     subtitle="Welcome back. Manage your products, orders, and payouts in one place."
     panel-headline="Grow your fashion business on ZOLIDO."
     :panel-points="[
@@ -76,7 +76,7 @@ async function submit() {
 
     <p class="mt-6 text-center text-sm text-stone-500">
       New seller?
-      <RouterLink to="/register" class="font-medium text-ink underline hover:opacity-75">Register your store</RouterLink>
+      <RouterLink to="/register" class="font-medium text-ink underline hover:opacity-75">ZOLIDO Seller Register</RouterLink>
     </p>
   </AuthShell>
 </template>

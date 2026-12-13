@@ -48,7 +48,7 @@ const word: Record<string, string> = {
 
 <style scoped>
 .brand-wordmark {
-  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   font-feature-settings: 'liga' 1, 'kern' 1;
   background: linear-gradient(180deg, #e6c661 0%, #c9a227 45%, #a67c1a 100%);
   -webkit-background-clip: text;

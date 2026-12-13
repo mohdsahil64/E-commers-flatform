@@ -78,3 +78,20 @@ router.beforeEach(async (to) => {
   }
   return true
 })
+
+// Admin desk must never be indexed, including after client-side navigations.
+router.afterEach(() => {
+  document.title = 'ZOLIDO · Admin Desk'
+  for (const [name, content] of [
+    ['robots', 'noindex, nofollow, noarchive, nosnippet'],
+    ['googlebot', 'noindex, nofollow, noarchive, nosnippet'],
+  ] as const) {
+    let el = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)
+    if (!el) {
+      el = document.createElement('meta')
+      el.setAttribute('name', name)
+      document.head.appendChild(el)
+    }
+    el.setAttribute('content', content)
+  }
+})

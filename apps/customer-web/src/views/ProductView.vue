@@ -3,7 +3,7 @@ import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import {
   Heart, ShoppingBag, ChevronLeft, ChevronRight,
-  Star, Truck, RotateCcw, Store, ShieldCheck, BadgeCheck,
+  Star, Truck, RotateCcw, Store, ShieldCheck, BadgeCheck, Ruler, X,
 } from 'lucide-vue-next'
 import type { Product, Variant, ListingCard } from '@zolido/types'
 import { pub, customer, MEDIA_BASE } from '@/api'
@@ -12,7 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useWishlistStore } from '@/stores/wishlist'
 import { useToastStore } from '@/stores/toast'
-import { useSeo } from '@/composables/useSeo'
+import { seoOrigin, useSeo } from '@/composables/useSeo'
 import ProductCarousel from '@/components/ProductCarousel.vue'
 import PageBack from '@/components/PageBack.vue'
 
@@ -43,12 +43,158 @@ const loading     = ref(true)
 const addingCart  = ref(false)
 const selectedVariant = ref<Variant | null>(null)
 const activeImg   = ref(0)
-const pincode     = ref('')
-const deliveryMsg = ref('')
+const pincode          = ref('')
+const deliveryMsg      = ref('')
+const deliveryChecking = ref(false)
+const deliveryOk       = ref(false)
+const sizeChartOpen    = ref(false)
+let pincodeLookupSeq   = 0
+
+type SizeChartKind = 'apparel' | 'pants' | 'shoes' | 'kids'
+type SizeChartRow = { label: string; cols: string[] }
+
+const SIZE_CHARTS: Record<SizeChartKind, { title: string; headers: string[]; rows: SizeChartRow[]; tip: string }> = {
+  apparel: {
+    title: 'Apparel Size Chart',
+    headers: ['Size', 'Chest (in)', 'Waist (in)', 'Hip (in)', 'Length (in)'],
+    rows: [
+      { label: 'XS', cols: ['34', '28', '36', '26'] },
+      { label: 'S',  cols: ['36', '30', '38', '27'] },
+      { label: 'M',  cols: ['38', '32', '40', '28'] },
+      { label: 'L',  cols: ['40', '34', '42', '29'] },
+      { label: 'XL', cols: ['42', '36', '44', '30'] },
+      { label: 'XXL', cols: ['44', '38', '46', '31'] },
+    ],
+    tip: 'Measure around the fullest part of your chest and waist. Compare with the chart.',
+  },
+  pants: {
+    title: 'Bottoms Size Chart',
+    headers: ['Size', 'Waist (in)', 'Hip (in)', 'Inseam (in)', 'Thigh (in)'],
+    rows: [
+      { label: '28', cols: ['28', '34', '30', '20'] },
+      { label: '30', cols: ['30', '36', '30', '21'] },
+      { label: '32', cols: ['32', '38', '31', '22'] },
+      { label: '34', cols: ['34', '40', '31', '23'] },
+      { label: '36', cols: ['36', '42', '32', '24'] },
+      { label: '38', cols: ['38', '44', '32', '25'] },
+      { label: '40', cols: ['40', '46', '33', '26'] },
+    ],
+    tip: 'Waist is measured at the navel. Inseam is inner leg length from crotch to hem.',
+  },
+  shoes: {
+    title: 'Footwear Size Chart',
+    headers: ['UK', 'EU', 'US', 'Foot length (cm)'],
+    rows: [
+      { label: '6',  cols: ['40', '7', '25.0'] },
+      { label: '7',  cols: ['41', '8', '25.5'] },
+      { label: '8',  cols: ['42', '9', '26.5'] },
+      { label: '9',  cols: ['43', '10', '27.5'] },
+      { label: '10', cols: ['44', '11', '28.5'] },
+      { label: '11', cols: ['45', '12', '29.5'] },
+      { label: '12', cols: ['46', '13', '30.5'] },
+    ],
+    tip: 'Measure foot length heel-to-toe in cm. Pick the closest UK size if between sizes.',
+  },
+  kids: {
+    title: 'Kids Size Chart',
+    headers: ['Size', 'Age', 'Chest (in)', 'Waist (in)', 'Height (cm)'],
+    rows: [
+      { label: '2–3Y', cols: ['2–3 yrs', '21', '20', '92–98'] },
+      { label: '4–5Y', cols: ['4–5 yrs', '23', '21', '104–110'] },
+      { label: '6–7Y', cols: ['6–7 yrs', '25', '22', '116–122'] },
+      { label: '8–9Y', cols: ['8–9 yrs', '27', '24', '128–134'] },
+      { label: '10–11Y', cols: ['10–11 yrs', '29', '26', '140–146'] },
+      { label: '12–13Y', cols: ['12–13 yrs', '31', '28', '152–158'] },
+    ],
+    tip: 'Use age as a guide; height and chest give a better fit for growing kids.',
+  },
+}
 
 // Real seller identity for this product (resolved from the storefront listing,
 // since the product-detail payload only carries created_by_seller as a UUID).
 const seller = ref<{ name: string; slug: string; logo_key: string } | null>(null)
+
+function plainText(value: string) {
+  return value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function clipText(value: string, max = 155) {
+  if (value.length <= max) return value
+  const cut = value.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${space > 80 ? cut.slice(0, space) : cut}…`
+}
+
+function applyProductSeo(p: Product) {
+  const brand = p.brand_name?.trim() || ''
+  const titleHasBrand = brand && p.title.toLowerCase().includes(brand.toLowerCase())
+  const name = (titleHasBrand ? p.title : `${brand ? `${brand} ` : ''}${p.title}`).trim()
+  const raw = plainText(p.description || '')
+  const description = clipText(
+    raw || `Buy ${name} online at ZOLIDO. Fashion from a trusted seller, with fast delivery and easy returns across India.`,
+  )
+  const price = selectedVariant.value?.selling_price
+    ?? p.variants?.find(v => (v.available_quantity ?? 0) > 0)?.selling_price
+    ?? p.variants?.[0]?.selling_price
+    ?? 0
+  const qty = selectedVariant.value?.available_quantity
+    ?? p.variants?.reduce((sum, v) => sum + (v.available_quantity ?? 0), 0)
+    ?? 0
+  const origin = seoOrigin()
+  const path = `/product/${p.slug}`
+  const images = (p.images || [])
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map(img => resolveMediaUrl(MEDIA_BASE, img.file_key))
+    .filter(Boolean)
+  const productLd: Record<string, unknown> = {
+    '@type': 'Product',
+    name: p.title,
+    description,
+    sku: p.slug,
+    brand: { '@type': 'Brand', name: brand || 'ZOLIDO' },
+    url: origin + path,
+  }
+  if (images.length) productLd.image = images
+  if (price > 0) {
+    productLd.offers = {
+      '@type': 'Offer',
+      url: origin + path,
+      priceCurrency: 'INR',
+      price: price.toFixed(2),
+      availability: qty > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      seller: { '@type': 'Organization', name: seller.value?.name || 'ZOLIDO' },
+    }
+  }
+  if (p.rating_count > 0 && p.rating_avg > 0) {
+    productLd.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: Number(p.rating_avg).toFixed(1),
+      reviewCount: p.rating_count,
+    }
+  }
+  setSeo({
+    title: `${name} — Buy Online`,
+    description,
+    keywords: [name, brand, 'buy online', 'ZOLIDO', 'ZOLIDO fashion'].filter(Boolean).join(', '),
+    canonicalPath: path,
+    ogType: 'product',
+    ogImage: images[0],
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        productLd,
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'ZOLIDO', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: p.title, item: origin + path },
+          ],
+        },
+      ],
+    },
+  })
+}
 
 async function loadProduct(slug: string) {
   loading.value = true
@@ -56,20 +202,19 @@ async function loadProduct(slug: string) {
   reviews.value = []
   related.value = []
   activeImg.value = 0
+  deliveryMsg.value = ''
+  deliveryOk.value = false
+  sizeChartOpen.value = false
   try {
     const p = await pub.product(slug)
     product.value = p
-    // SEO: title reads like a real marketplace product page.
-    setSeo({
-      title: `${p.brand_name ? p.brand_name + ' ' : ''}${p.title} - Buy Online`,
-      description: (p.description || `Buy ${p.title} online at ZOLIDO.`).slice(0, 160),
-    })
     if (p.variants?.length) {
       // Default to the first in-stock size, else the first size.
       selectedVariant.value = p.variants.find(v => (v.available_quantity ?? 0) > 0) || p.variants[0]
     } else {
       selectedVariant.value = null
     }
+    applyProductSeo(p)
 
     await Promise.all([
       // Reviews for this product.
@@ -81,7 +226,10 @@ async function loadProduct(slug: string) {
       pub.products({ q: p.title, page_size: 10 })
         .then(res => {
           const card = (res.data as ListingCard[] | undefined)?.find(c => c.product_id === p.id)
-          if (card) seller.value = { name: card.seller_name, slug: card.seller_slug, logo_key: card.seller_logo_key || '' }
+          if (card) {
+            seller.value = { name: card.seller_name, slug: card.seller_slug, logo_key: card.seller_logo_key || '' }
+            applyProductSeo(p)
+          }
         })
         .catch(() => {}),
       // Related / "You might also like": popular products, current one removed.
@@ -149,6 +297,33 @@ function lowStockCount(v: Variant): number {
   return q > 0 && q <= LOW_STOCK_THRESHOLD ? q : 0
 }
 
+/* ── Size chart (Myntra-style, per product type) ─────────── */
+function detectSizeChartKind(p: Product): SizeChartKind {
+  const title = `${p.title} ${p.brand_name || ''}`.toLowerCase()
+  const sizes = (p.variants || []).map(v => (v.size || v.variant_code || '').trim().toUpperCase()).filter(Boolean)
+
+  if (/shoe|sneaker|boot|sandal|slipper|footwear|loafer|heel|flip.?flop/.test(title)) return 'shoes'
+  if (/kid|infant|toddler|boy|girl|children/.test(title) && /y\b|yrs|year|age/.test(sizes.join(' ').toLowerCase() + ' ' + title)) return 'kids'
+  if (/jean|trouser|pant|chino|short|cargo|jogger|legging|bottom/.test(title)) return 'pants'
+
+  const letterLike = sizes.filter(s => /^(XXS|XS|S|M|L|XL|XXL|XXXL|2XL|3XL|4XL)$/i.test(s)).length
+  const waistLike = sizes.filter(s => /^(2[6-9]|3[0-9]|4[0-4])$/.test(s)).length
+  const shoeLike = sizes.filter(s => /^(3|4|5|6|7|8|9|10|11|12|13)(\.5)?$/.test(s)).length
+
+  if (letterLike >= Math.max(1, sizes.length / 2)) return 'apparel'
+  if (waistLike >= Math.max(1, sizes.length / 2)) return 'pants'
+  if (shoeLike >= Math.max(1, sizes.length / 2)) return 'shoes'
+  if (/y\b|yrs|year/.test(sizes.join(' ').toLowerCase())) return 'kids'
+  return 'apparel'
+}
+
+const sizeChartKind = computed<SizeChartKind>(() =>
+  product.value ? detectSizeChartKind(product.value) : 'apparel'
+)
+const sizeChart = computed(() => SIZE_CHARTS[sizeChartKind.value])
+function openSizeChart() { sizeChartOpen.value = true }
+function closeSizeChart() { sizeChartOpen.value = false }
+
 /* ── Actions ────────────────────────────────────────────── */
 async function addToCart(buyNow = false) {
   const variant = selectedVariant.value
@@ -197,12 +372,105 @@ async function addToWishlist() {
   }
 }
 
+function formatDeliveryBy(daysFromNow: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + daysFromNow)
+  return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+/** ETA days from a North-India hub, based on that pincode's zone + city. */
+function etaDaysForPin(pin: string, placeText: string): number {
+  const zone = Number(pin[0] || '5')
+  const byZone: Record<number, number> = {
+    1: 3, 2: 4, 3: 5, 4: 5, 5: 6, 6: 6, 7: 6, 8: 7, 9: 5,
+  }
+  let days = byZone[zone] ?? 5
+  const metro = /delhi|new delhi|mumbai|bangalore|bengaluru|hyderabad|chennai|kolkata|pune|gurgaon|gurugram|noida|ghaziabad|chandigarh|ahmedabad|jaipur|lucknow/.test(
+    placeText.toLowerCase()
+  )
+  if (metro) days = Math.max(2, days - 1)
+  return days
+}
+
+function uniquePlaceParts(...parts: string[]): string {
+  const out: string[] = []
+  for (const raw of parts) {
+    const p = raw.trim()
+    if (!p) continue
+    if (out.some(x => x.toLowerCase() === p.toLowerCase())) continue
+    out.push(p)
+  }
+  return out.join(', ')
+}
+
+function onPincodeInput(e: Event) {
+  const el = e.target as HTMLInputElement
+  pincode.value = el.value.replace(/\D/g, '').slice(0, 6)
+  // Clear previous result while typing; API only runs on Check click.
+  deliveryOk.value = false
+  deliveryMsg.value = ''
+  deliveryChecking.value = false
+  pincodeLookupSeq++
+}
+
+async function lookupPincode(pin: string) {
+  const seq = ++pincodeLookupSeq
+  deliveryChecking.value = true
+  deliveryOk.value = false
+  deliveryMsg.value = 'Fetching location…'
+  try {
+    const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`)
+    if (seq !== pincodeLookupSeq) return
+    const data = await res.json() as Array<{
+      Status?: string
+      PostOffice?: Array<{
+        Name?: string
+        District?: string
+        State?: string
+        Block?: string
+        Division?: string
+        DeliveryStatus?: string
+        Country?: string
+      }> | null
+    }>
+    const entry = data?.[0]
+    const offices = entry?.PostOffice ?? []
+    if (entry?.Status !== 'Success' || !offices.length) {
+      deliveryMsg.value = 'Pincode not found. Try another one.'
+      deliveryOk.value = false
+      return
+    }
+    const office = offices.find(o => /^delivery$/i.test((o.DeliveryStatus || '').trim())) || offices[0]
+    const area = (office.Name || '').trim()
+    const city = (office.Block || office.Division || '').trim()
+    const district = (office.District || '').trim()
+    const state = (office.State || '').trim()
+    const place = uniquePlaceParts(area || city, district, state)
+    if (!place) {
+      deliveryMsg.value = 'Pincode not found. Try another one.'
+      deliveryOk.value = false
+      return
+    }
+    const eta = etaDaysForPin(pin, `${city} ${district} ${state}`)
+    deliveryOk.value = true
+    deliveryMsg.value = `${place} IN · Delivers by ${formatDeliveryBy(eta)}`
+  } catch {
+    if (seq !== pincodeLookupSeq) return
+    deliveryOk.value = false
+    deliveryMsg.value = 'Could not fetch location. Try again.'
+  } finally {
+    if (seq === pincodeLookupSeq) deliveryChecking.value = false
+  }
+}
+
 async function checkDelivery() {
-  if (!pincode.value.trim() || !/^\d{6}$/.test(pincode.value)) {
+  const pin = pincode.value.trim()
+  if (!/^\d{6}$/.test(pin)) {
+    deliveryOk.value = false
     deliveryMsg.value = 'Enter a valid 6-digit pincode.'
     return
   }
-  deliveryMsg.value = 'Estimated delivery in 3–5 business days.'
+  await lookupPincode(pin)
 }
 
 /* ── Rating helpers ─────────────────────────────────────── */
@@ -362,23 +630,34 @@ function closeAllReviews() { allReviewsOpen.value = false }
           </div>
         </template>
 
-        <!-- Size selector -->
+        <!-- Size selector + size chart -->
         <div v-if="product.variants && product.variants.length">
-          <p class="label">Select Size</p>
-          <div class="flex flex-wrap gap-2.5 pt-1">
+          <div class="mb-1.5 flex items-center justify-between gap-2">
+            <p class="label !mb-0">Select Size</p>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent hover:bg-accent/5"
+              aria-label="Open size chart"
+              @click="openSizeChart"
+            >
+              <Ruler :size="14" class="shrink-0" />
+              <span>Size Chart</span>
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-0.5">
             <button
               v-for="v in product.variants"
               :key="v.id"
+              type="button"
               :disabled="(v.available_quantity ?? 0) <= 0"
               :class="[
-                'relative rounded-md border px-3 py-1.5 text-sm transition-colors',
+                'relative min-w-[2.5rem] rounded-md border px-2.5 py-1.5 text-xs sm:text-sm transition-colors',
                 selectedVariant?.id === v.id ? 'border-ink bg-ink text-white' : 'border-stone-300 hover:border-stone-500',
                 (v.available_quantity ?? 0) <= 0 ? 'cursor-not-allowed text-stone-300 line-through opacity-60' : ''
               ]"
               @click="selectedVariant = v"
             >
               {{ sizeLabel(v) }}
-              <!-- Low-stock indicator: small red number when 1..3 left for this size. -->
               <span
                 v-if="lowStockCount(v)"
                 class="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white shadow-sm"
@@ -389,43 +668,62 @@ function closeAllReviews() { allReviewsOpen.value = false }
           </div>
         </div>
 
-        <!-- Delivery checker (compact) -->
+        <!-- Delivery checker -->
         <div class="rounded-lg border border-stone-200 px-3 py-2">
           <div class="flex items-center gap-2">
             <Truck :size="15" class="shrink-0 text-stone-400" />
             <input
-              v-model="pincode"
+              :value="pincode"
               type="text"
               inputmode="numeric"
-              placeholder="Check delivery pincode"
+              placeholder="Enter 6-digit pincode"
               maxlength="6"
-              class="input h-8 flex-1 py-1 text-sm"
+              autocomplete="postal-code"
+              class="input h-8 min-w-0 flex-1 py-1 text-sm"
               aria-label="Pincode"
+              @input="onPincodeInput"
+              @keyup.enter="checkDelivery"
             />
-            <button class="btn-ghost btn-sm h-8 shrink-0 py-1" @click="checkDelivery">Check</button>
+            <button
+              type="button"
+              class="btn-ghost btn-sm h-8 shrink-0 !px-3 py-1"
+              :disabled="deliveryChecking || pincode.length !== 6"
+              @click="checkDelivery"
+            >{{ deliveryChecking ? '…' : 'Check' }}</button>
           </div>
-          <p v-if="deliveryMsg" class="mt-1.5 text-xs text-stone-600">{{ deliveryMsg }}</p>
+          <p
+            v-if="deliveryMsg"
+            class="mt-1.5 text-xs leading-snug"
+            :class="{
+              'text-emerald-700': deliveryOk,
+              'text-stone-500': deliveryChecking,
+              'text-red-600': !deliveryOk && !deliveryChecking,
+            }"
+          >{{ deliveryMsg }}</p>
         </div>
 
-        <!-- Actions — always one row: Add to Bag | Buy Now | Wishlist -->
-        <div class="flex items-stretch gap-2 sm:gap-3">
+        <!-- Actions — one row, no overflow -->
+        <div class="flex items-stretch gap-1.5 sm:gap-2.5">
           <button
-            class="btn-ghost min-w-0 flex-1"
+            type="button"
+            class="btn-ghost min-w-0 flex-1 !gap-1.5 !px-2 !py-2.5 text-xs sm:!px-3 sm:text-sm"
             :disabled="addingCart || outOfStock || selectedOutOfStock"
             @click="addToCart(false)"
           >
-            <ShoppingBag :size="16" class="shrink-0" />
-            <span class="truncate">{{ outOfStock ? 'Out of Stock' : (addingCart ? 'Adding…' : 'Add to Bag') }}</span>
+            <ShoppingBag :size="15" class="shrink-0" />
+            <span class="truncate">{{ outOfStock || selectedOutOfStock ? 'Sold Out' : (addingCart ? 'Adding…' : 'Add to Bag') }}</span>
           </button>
           <button
-            class="btn-primary min-w-0 flex-1"
+            type="button"
+            class="btn-primary min-w-0 flex-1 !px-2 !py-2.5 text-xs sm:!px-3 sm:text-sm"
             :disabled="addingCart || outOfStock || selectedOutOfStock"
             @click="addToCart(true)"
           >
-            Buy Now
+            <span class="truncate">Buy Now</span>
           </button>
           <button
-            class="btn-ghost !w-11 shrink-0 !px-0"
+            type="button"
+            class="btn-ghost !h-auto !w-10 shrink-0 !px-0 sm:!w-11"
             :class="wishlisted ? '!text-red-500 !border-red-200' : ''"
             :disabled="wishlisting"
             :aria-label="wishlisted ? 'Remove from wishlist' : 'Add to wishlist'"
@@ -568,6 +866,69 @@ function closeAllReviews() { allReviewsOpen.value = false }
       <h2 class="text-h3 mb-4">You Might Also Like</h2>
       <ProductCarousel :products="related" />
     </section>
+
+    <!-- ── Size chart modal ─────────────────────────────── -->
+    <transition name="fade">
+      <div
+        v-if="sizeChartOpen"
+        class="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="size-chart-title"
+        @click.self="closeSizeChart"
+      >
+        <div class="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-lg sm:max-h-[85vh] sm:rounded-2xl">
+          <div class="flex items-center justify-between gap-3 border-b border-stone-100 px-4 py-3.5 sm:px-5">
+            <div class="min-w-0">
+              <h3 id="size-chart-title" class="truncate text-base font-semibold text-ink">{{ sizeChart.title }}</h3>
+              <p class="mt-0.5 truncate text-xs text-stone-500">{{ product.title }}</p>
+            </div>
+            <button
+              type="button"
+              class="shrink-0 rounded-md p-1.5 text-stone-400 hover:bg-stone-50 hover:text-ink"
+              aria-label="Close size chart"
+              @click="closeSizeChart"
+            >
+              <X :size="18" />
+            </button>
+          </div>
+
+          <div class="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+            <p class="mb-3 text-xs leading-relaxed text-stone-500">{{ sizeChart.tip }}</p>
+            <div class="overflow-x-auto rounded-lg border border-stone-200">
+              <table class="w-full min-w-[18rem] border-collapse text-left text-xs sm:text-sm">
+                <thead>
+                  <tr class="bg-stone-50">
+                    <th
+                      v-for="(h, hi) in sizeChart.headers"
+                      :key="hi"
+                      class="whitespace-nowrap border-b border-stone-200 px-3 py-2.5 font-semibold text-ink"
+                    >{{ h }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(row, ri) in sizeChart.rows"
+                    :key="ri"
+                    class="odd:bg-white even:bg-stone-50/60"
+                  >
+                    <td class="whitespace-nowrap border-b border-stone-100 px-3 py-2 font-medium text-ink">{{ row.label }}</td>
+                    <td
+                      v-for="(c, ci) in row.cols"
+                      :key="ci"
+                      class="whitespace-nowrap border-b border-stone-100 px-3 py-2 text-stone-600"
+                    >{{ c }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mt-3 text-[11px] leading-relaxed text-stone-400">
+              Sizes are indicative. Fit may vary by brand and fabric. Prefer the size that matches your usual fit.
+            </p>
+          </div>
+        </div>
+      </div>
+    </transition>
 
     <!-- ── All reviews modal ────────────────────────────── -->
     <transition name="fade">

@@ -195,7 +195,7 @@ const points = [
   'Grow with millions of ZOLIDO shoppers',
 ]
 const subtitle = computed(() => {
-  if (step.value === 1) return 'Verify your email & mobile to begin.'
+  if (step.value === 1) return 'Create your ZOLIDO seller account. Verify your email and mobile to begin.'
   if (step.value === 2) return 'Pick your store name & a strong password.'
   if (step.value === 3) return 'Owner identity details for KYC.'
   return 'Where we should send your payouts.'
@@ -204,7 +204,7 @@ const subtitle = computed(() => {
 
 <template>
   <AuthShell
-    title="Create your seller account"
+    title="ZOLIDO Seller Register"
     :subtitle="subtitle"
     :panel-headline="headline"
     :panel-points="points"
@@ -412,7 +412,7 @@ const subtitle = computed(() => {
 
     <p class="mt-6 text-center text-sm text-stone-500">
       Already a seller?
-      <RouterLink to="/login" class="font-medium text-ink underline hover:opacity-75">Sign in</RouterLink>
+      <RouterLink to="/login" class="font-medium text-ink underline hover:opacity-75">ZOLIDO Seller Login</RouterLink>
     </p>
   </AuthShell>
 </template>

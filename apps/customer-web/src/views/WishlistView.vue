@@ -8,7 +8,7 @@ import { formatINR, resolveMediaUrl, extractApiError } from '@zolido/shared'
 import { useWishlistStore } from '@/stores/wishlist'
 import { useCartStore } from '@/stores/cart'
 import { useToastStore } from '@/stores/toast'
-import PageBack from '@/components/PageBack.vue'
+import AccountShell from '@/components/AccountShell.vue'
 
 const wishlist = useWishlistStore()
 const cart = useCartStore()
@@ -95,32 +95,28 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
-    <PageBack history />
-    <h1 class="text-h2 mb-6">Wishlist</h1>
-
-    <!-- Loading -->
-    <div v-if="loading" class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-      <div v-for="i in 8" :key="i" class="overflow-hidden rounded-lg border border-stone-200">
+  <AccountShell title="Wishlist" :subtitle="items.length ? `${items.length} saved style${items.length === 1 ? '' : 's'}` : 'Save looks you love'">
+    <div v-if="loading" class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+      <div v-for="i in 8" :key="i" class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
         <div class="skeleton aspect-[3/4] w-full" />
         <div class="space-y-2 p-3"><div class="skeleton h-3 w-3/4 rounded" /><div class="skeleton h-3 w-1/2 rounded" /></div>
       </div>
     </div>
 
-    <!-- Empty -->
-    <div v-else-if="!items.length" class="flex flex-col items-center justify-center rounded-xl border border-stone-200 bg-stone-50 py-16">
-      <Heart :size="44" class="mb-4 text-stone-300" />
-      <p class="text-base font-medium text-stone-700">Your wishlist is empty</p>
-      <p class="mt-1 text-sm text-stone-500">Tap the heart on any product to save it here.</p>
+    <div v-else-if="!items.length" class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-200 bg-white py-16 text-center">
+      <span class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
+        <Heart :size="26" />
+      </span>
+      <p class="text-sm font-semibold text-ink">Your wishlist is empty</p>
+      <p class="mt-1 max-w-xs text-xs text-stone-500">Tap the heart on any product to save it here.</p>
       <RouterLink to="/" class="btn-primary btn-sm mt-5">Start browsing</RouterLink>
     </div>
 
-    <!-- Grid -->
-    <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+    <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
       <div
         v-for="item in items"
         :key="item.product_id"
-        class="group relative overflow-hidden rounded-lg border border-stone-200 bg-white"
+        class="group relative overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-[0_1px_0_rgba(0,0,0,0.03)]"
       >
         <RouterLink :to="`/product/${item.slug}`" class="block">
           <div class="aspect-[3/4] w-full overflow-hidden bg-stone-100">
@@ -133,7 +129,7 @@ onMounted(load)
             />
             <div v-else class="flex h-full w-full items-center justify-center text-xs text-stone-400">No image</div>
           </div>
-          <div class="p-3">
+          <div class="p-3 pb-2">
             <p class="truncate text-sm font-medium text-ink">{{ item.title }}</p>
             <p class="mt-1 text-sm font-semibold">{{ formatINR(item.min_price) }}</p>
             <div v-if="item.rating_avg > 0" class="mt-1 flex items-center gap-1">
@@ -142,9 +138,9 @@ onMounted(load)
           </div>
         </RouterLink>
 
-        <!-- Remove button (always visible top-right, touch-friendly) -->
         <button
-          class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-stone-500 shadow-sm hover:text-red-500"
+          type="button"
+          class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-stone-500 shadow-sm hover:text-red-500"
           :disabled="wishlist.busy[item.product_id]"
           aria-label="Remove from wishlist"
           @click="remove(item.product_id)"
@@ -152,9 +148,8 @@ onMounted(load)
           <Trash2 :size="14" />
         </button>
 
-        <!-- Move to cart -->
         <div class="p-3 pt-0">
-          <button class="btn-primary btn-sm w-full" @click="openPicker(item)">
+          <button type="button" class="btn-primary btn-sm w-full" @click="openPicker(item)">
             <ShoppingBag :size="13" /> Move to Cart
           </button>
         </div>
@@ -202,7 +197,7 @@ onMounted(load)
         </div>
       </div>
     </transition>
-  </div>
+  </AccountShell>
 </template>
 
 <style scoped>

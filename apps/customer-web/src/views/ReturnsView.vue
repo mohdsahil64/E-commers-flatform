@@ -5,7 +5,7 @@ import { RotateCcw, Package, CheckCircle2, XCircle, Clock, IndianRupee, RefreshC
 import type { ReturnRecord } from '@zolido/types'
 import { customer, MEDIA_BASE } from '@/api'
 import { formatINR, formatDate, returnReasonLabel, returnStatusLabel, resolveMediaUrl } from '@zolido/shared'
-import PageBack from '@/components/PageBack.vue'
+import AccountShell from '@/components/AccountShell.vue'
 
 const router = useRouter()
 const returns = ref<ReturnRecord[]>([])
@@ -77,28 +77,22 @@ const hasAny = computed(() => returns.value.length > 0)
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl">
-    <PageBack history />
-    <h1 class="mb-1 text-xl font-semibold text-ink">Returns &amp; Exchanges</h1>
-    <p class="mb-5 text-sm text-stone-500">Every return and exchange you've raised, with its live status and refund.</p>
-
-    <!-- Loading -->
+  <AccountShell title="Returns & Exchanges" subtitle="Live status, refunds, and re-tries">
     <div v-if="loading" class="space-y-3">
-      <div v-for="i in 3" :key="i" class="skeleton h-40 w-full rounded-xl" />
+      <div v-for="i in 3" :key="i" class="skeleton h-40 w-full rounded-2xl" />
     </div>
 
-    <!-- Empty -->
-    <div v-else-if="!hasAny" class="flex flex-col items-center justify-center rounded-xl border border-stone-200 bg-stone-50 py-14 text-center">
-      <RotateCcw :size="36" class="mb-3 text-stone-300" />
-      <p class="text-sm font-medium text-stone-700">No returns yet</p>
-      <p class="mt-1 text-xs text-stone-500">Open a delivered order and choose Return / Exchange to raise one.</p>
-      <button class="btn-primary btn-sm mt-5" @click="router.push('/orders')">Go to My Orders</button>
+    <div v-else-if="!hasAny" class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-200 bg-white py-14 text-center">
+      <span class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+        <RotateCcw :size="26" />
+      </span>
+      <p class="text-sm font-semibold text-ink">No returns yet</p>
+      <p class="mt-1 max-w-xs text-xs text-stone-500">Open a delivered order and choose Return / Exchange to raise one.</p>
+      <button type="button" class="btn-primary btn-sm mt-5" @click="router.push('/orders')">Go to My Orders</button>
     </div>
 
-    <!-- List -->
     <div v-else class="space-y-4">
-      <div v-for="r in returns" :key="r.id" class="card overflow-hidden">
-        <!-- Header -->
+      <div v-for="r in returns" :key="r.id" class="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-[0_1px_0_rgba(0,0,0,0.03)]">
         <div class="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-3">
           <div class="min-w-0">
             <p class="truncate text-sm font-semibold text-ink">{{ r.return_number }}</p>
@@ -191,5 +185,5 @@ const hasAny = computed(() => returns.value.length > 0)
         </div>
       </div>
     </div>
-  </div>
+  </AccountShell>
 </template>

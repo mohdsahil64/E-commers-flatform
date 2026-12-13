@@ -133,6 +133,9 @@ type SMSConfig struct {
 	SenderID string
 	APIKey   string
 	BaseURL  string // SMS gateway endpoint (apihome bulksms API)
+	// TestMode forces the log OTP sender + fixed code 123456 (customer login
+	// testing). Ignored when App.Env is production.
+	TestMode bool
 }
 
 type CORSConfig struct {
@@ -220,6 +223,9 @@ func Load() (*Config, error) {
 			SenderID: getEnv("SMS_SENDER_ID", "CRLTOS"),
 			APIKey:   getEnv("SMS_API_KEY", ""),
 			BaseURL:  getEnv("SMS_BASE_URL", "https://apihome.in/panel/api/bulksms/"),
+			// OTP_TEST_MODE=true keeps customer login on fixed code 123456
+			// (no real SMS). Forced off in production via validateProduction.
+			TestMode: getEnvBool("OTP_TEST_MODE", true),
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: splitAndTrim(getEnv("CORS_ALLOWED_ORIGINS",
@@ -235,6 +241,10 @@ func Load() (*Config, error) {
 
 	if err := cfg.validateProduction(); err != nil {
 		return nil, err
+	}
+	// Never accept the fixed OTP bypass on a production box.
+	if cfg.App.IsProduction() {
+		cfg.SMS.TestMode = false
 	}
 
 	return cfg, nil

@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useSeo } from '@/composables/useSeo'
+import { seoForSellerRoute } from '@/seo'
 
 // Key used to stash the intended destination in sessionStorage so it never
 // appears in the browser URL (cleaner UX + hides internal paths from users).
@@ -16,6 +18,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/onboarding', name: 'onboarding', component: () => import('@/views/OnboardingView.vue'), meta: { requiresAuth: true } },
   { path: '/products', name: 'products', component: () => import('@/views/ProductsView.vue'), meta: { requiresAuth: true } },
   { path: '/products/new', name: 'product-new', component: () => import('@/views/ProductFormView.vue'), meta: { requiresAuth: true, requiresApproved: true } },
+  { path: '/products/import', name: 'product-import', component: () => import('@/views/ProductImportView.vue'), meta: { requiresAuth: true, requiresApproved: true } },
   { path: '/products/:id/edit', name: 'product-edit', component: () => import('@/views/ProductFormView.vue'), meta: { requiresAuth: true, requiresApproved: true } },
   { path: '/inventory', name: 'inventory', component: () => import('@/views/InventoryView.vue'), meta: { requiresAuth: true } },
   { path: '/orders', name: 'orders', component: () => import('@/views/OrdersView.vue'), meta: { requiresAuth: true } },
@@ -63,4 +66,11 @@ router.beforeEach(async (to) => {
     }
   }
   return true
+})
+
+// Public auth pages (register, login, forgot password) are indexed.
+// The rest of the seller desk stays out of Google.
+const { set: setSeo } = useSeo()
+router.afterEach((to) => {
+  setSeo(seoForSellerRoute(to))
 })

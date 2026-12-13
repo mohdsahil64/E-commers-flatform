@@ -18,6 +18,12 @@ import PageBack from '@/components/PageBack.vue'
 
     <div class="space-y-6 text-sm leading-relaxed text-stone-700">
       <p>{{ BRAND }} is a premium multi-vendor fashion &amp; lifestyle marketplace bringing together trusted sellers under one clean, modern storefront. We focus on a simple, honest shopping experience — real products, transparent pricing, and dependable delivery.</p>
+      <p>
+        Want to sell fashion on {{ BRAND }}?
+        <a href="/seller/register" class="underline hover:text-ink">Register as a ZOLIDO seller</a>.
+        Already selling?
+        <a href="/seller/login" class="underline hover:text-ink">ZOLIDO seller login</a>.
+      </p>
       <section>
         <h2 class="text-h4 mb-2">What we stand for</h2>
         <ul class="list-disc space-y-1 pl-5">

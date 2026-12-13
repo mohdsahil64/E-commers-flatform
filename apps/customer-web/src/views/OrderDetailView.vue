@@ -434,25 +434,27 @@ async function cancel() {
   </div>
 
   <div v-else class="mx-auto max-w-2xl">
-    <!-- Top bar: back (left corner) + invoice (right corner) -->
-    <div class="mb-3 flex items-center justify-between">
+    <div class="mb-5 flex items-start gap-2">
       <button
         type="button"
-        class="-ml-1 flex items-center gap-1 rounded-full py-1 pr-2 text-xs font-medium text-stone-600 transition-colors hover:text-ink"
+        class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 shadow-sm transition-colors hover:bg-stone-50"
         aria-label="Go back"
         @click="goBackToOrders"
       >
-        <ChevronLeft :size="16" /> Back
+        <ChevronLeft :size="18" />
       </button>
-      <button class="flex items-center gap-1 text-xs font-medium text-stone-600 transition-colors hover:text-ink disabled:text-stone-300" :disabled="downloadingInvoice" @click="downloadInvoice">
-        <Download :size="14" /> {{ downloadingInvoice ? 'Preparing…' : 'Invoice' }}
+      <div class="min-w-0 flex-1 pt-0.5">
+        <h1 class="text-xl font-semibold leading-tight text-ink">Order #{{ order.order_number }}</h1>
+        <p class="mt-0.5 text-sm text-stone-500">Placed {{ formatDate(order.placed_at || order.created_at) }}</p>
+      </div>
+      <button
+        type="button"
+        class="mt-0.5 inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 shadow-sm transition-colors hover:bg-stone-50 disabled:text-stone-300"
+        :disabled="downloadingInvoice"
+        @click="downloadInvoice"
+      >
+        <Download :size="14" /> {{ downloadingInvoice ? '…' : 'Invoice' }}
       </button>
-    </div>
-
-    <!-- Order number + placed date -->
-    <div class="mb-3">
-      <p class="text-xs font-semibold text-ink">Order #{{ order.order_number }}</p>
-      <p class="mt-0.5 text-xs text-stone-500">Placed {{ formatDate(order.placed_at || order.created_at) }}</p>
     </div>
 
     <p v-if="cancelError" class="mb-3 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">{{ cancelError }}</p>

@@ -132,10 +132,32 @@ type CollectionCard struct {
 func (r *Repository) CreateCollection(ctx context.Context, c Collection) (string, error) {
 	var id string
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO collections (name, slug, description, type, kind, is_active)
-		VALUES ($1,$2,$3,COALESCE(NULLIF($4,''),'manual'),COALESCE(NULLIF($5,''),'featured'),TRUE)
-		RETURNING id`, c.Name, c.Slug, c.Description, c.Type, c.Kind).Scan(&id)
+		INSERT INTO collections (name, slug, description, type, kind, image_key, is_active)
+		VALUES ($1,$2,$3,COALESCE(NULLIF($4,''),'manual'),COALESCE(NULLIF($5,''),'featured'),NULLIF($6,''),TRUE)
+		RETURNING id`, c.Name, c.Slug, c.Description, c.Type, c.Kind, c.ImageKey).Scan(&id)
 	return id, err
+}
+
+// UpdateCollection updates editable collection fields (admin).
+// Empty ImageKey keeps the existing cover.
+func (r *Repository) UpdateCollection(ctx context.Context, c Collection) error {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE collections SET
+			name = $2,
+			description = $3,
+			type = COALESCE(NULLIF($4,''), type),
+			kind = COALESCE(NULLIF($5,''), kind),
+			image_key = COALESCE(NULLIF($6,''), image_key),
+			is_active = $7
+		WHERE id = $1`,
+		c.ID, c.Name, c.Description, c.Type, c.Kind, c.ImageKey, c.IsActive)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return httpx.NotFound("collection_not_found", "Collection not found")
+	}
+	return nil
 }
 
 // AddProductToCollection attaches a product to a collection.

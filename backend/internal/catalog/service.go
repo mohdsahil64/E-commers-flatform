@@ -8,6 +8,7 @@ import (
 
 	"github.com/zolido/backend/internal/httpx"
 	"github.com/zolido/backend/internal/inventory"
+	"github.com/zolido/backend/internal/storage"
 )
 
 // AuditHook lets the admin approval flow record audit entries without the
@@ -17,11 +18,12 @@ type AuditHook func(ctx context.Context, actorID, action, productID string)
 // Service composes catalog repositories and enforces business rules for
 // product creation, submission and approval.
 type Service struct {
-	tax   *TaxonomyRepository
-	prod  *ProductRepository
-	store *StorefrontRepository
-	inv   *inventory.Repository
-	audit AuditHook
+	tax    *TaxonomyRepository
+	prod   *ProductRepository
+	store  *StorefrontRepository
+	inv    *inventory.Repository
+	audit  AuditHook
+	media  storage.Provider // optional; used to pull remote image URLs during CSV import
 }
 
 // NewService builds a catalog Service.
@@ -34,6 +36,13 @@ func (s *Service) WithAuditHook(h AuditHook) *Service {
 	if h != nil {
 		s.audit = h
 	}
+	return s
+}
+
+// WithStorage attaches the media storage provider (Cloudinary or local) so CSV
+// import can fetch optional image URLs and re-upload them.
+func (s *Service) WithStorage(p storage.Provider) *Service {
+	s.media = p
 	return s
 }
 
@@ -481,6 +490,19 @@ func (s *Service) SubmitForReview(ctx context.Context, productID, sellerID strin
 		return httpx.NotFound("product_not_found", "Product not found or not in a submittable state")
 	} else if err != nil {
 		return err
+	}
+	return nil
+}
+
+// DeleteSellerProduct removes a draft or rejected product owned by the seller.
+func (s *Service) DeleteSellerProduct(ctx context.Context, productID, sellerID string) error {
+	if err := s.prod.DeleteSellerProduct(ctx, productID, sellerID); err == ErrNotFound {
+		return httpx.NotFound("product_not_found",
+			"Product not found, or only draft/rejected products can be deleted")
+	} else if err != nil {
+		// Likely FK restrict (e.g. order history) — surface a clear message.
+		return httpx.Conflict("delete_blocked",
+			"This product can’t be deleted because it is linked to orders or other records")
 	}
 	return nil
 }

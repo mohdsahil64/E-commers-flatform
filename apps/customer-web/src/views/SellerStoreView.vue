@@ -5,7 +5,7 @@ import { Store, Star, Package, BadgeCheck, CalendarDays } from 'lucide-vue-next'
 import type { Seller, ListingCard } from '@zolido/types'
 import { pub, MEDIA_BASE } from '@/api'
 import { resolveMediaUrl } from '@zolido/shared'
-import { useSeo } from '@/composables/useSeo'
+import { seoOrigin, useSeo } from '@/composables/useSeo'
 import ProductCard from '@/components/ProductCard.vue'
 import PageBack from '@/components/PageBack.vue'
 
@@ -44,9 +44,20 @@ onMounted(async () => {
   try {
     sellerInfo.value = await pub.sellerStore(slug).catch(() => null)
     if (sellerInfo.value?.store_name) {
+      const name = sellerInfo.value.store_name
+      const description = sellerInfo.value.store_description || `Shop products from ${name} on ZOLIDO. Fashion from a trusted ZOLIDO seller.`
       setSeo({
-        title: `${sellerInfo.value.store_name} — Store`,
-        description: sellerInfo.value.store_description || `Shop products from ${sellerInfo.value.store_name} on ZOLIDO.`,
+        title: `${name} — Store on ZOLIDO`,
+        description,
+        keywords: `${name}, ${name} ZOLIDO, shop ${name}, ZOLIDO seller store, ZOLIDO fashion`,
+        canonicalPath: route.path,
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'Store',
+          name,
+          description,
+          url: seoOrigin() + route.path,
+        },
       })
     }
   } finally {

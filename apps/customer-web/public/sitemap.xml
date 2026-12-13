@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://zolido.in/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://zolido.in/men</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://zolido.in/women</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://zolido.in/boys</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://zolido.in/girls</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://zolido.in/collections</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://zolido.in/search</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://zolido.in/about</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://zolido.in/contact</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://zolido.in/team</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://zolido.in/login</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://zolido.in/support</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://zolido.in/shipping</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://zolido.in/refund</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://zolido.in/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://zolido.in/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://zolido.in/cookies</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
+  <url><loc>https://zolido.in/seller/register</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://zolido.in/seller/login</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://zolido.in/seller/forgot-password</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>
