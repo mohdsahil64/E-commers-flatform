@@ -11,7 +11,7 @@ ZOLIDO separates three portals that share one backend and one database:
 | ------------- | ---------- | ----------------------- |
 | Customer Store| `/`        | http://localhost:5173   |
 | Seller Desk   | `/seller`  | http://localhost:5174   |
-| Admin Desk    | `/z-ops-k7m2/` (secret) | http://localhost:5175   |
+| Admin Desk    | `/admin` (secret) | http://localhost:5175   |
 
 > ZOLIDO is inspired only by the general operational concepts of large Indian
 > marketplaces. It contains no third-party source code, assets, logos, or branding.
