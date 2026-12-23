@@ -249,9 +249,17 @@ watch(() => items.value.length, (n, prev) => {
                 <p class="truncate text-xs font-medium text-ink leading-snug hover:underline">{{ item.product_title }}</p>
               </RouterLink>
               <p class="mt-0.5 text-[11px] text-stone-500">by {{ item.seller_name }}</p>
+              <p v-if="item.size" class="mt-1 text-[11px] font-medium text-stone-600">Size: {{ item.size }}</p>
             </div>
 
-            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="mt-2 space-y-1">
+              <div class="flex flex-wrap items-baseline gap-x-2 text-[11px]">
+                <span class="font-semibold text-ink">{{ formatINR(item.unit_price) }}</span>
+                <span v-if="item.mrp > item.unit_price" class="text-stone-400 line-through">{{ formatINR(item.mrp) }}</span>
+                <span v-if="item.unit_discount > 0" class="font-medium text-emerald-600">Save {{ formatINR(item.unit_discount) }} / item</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] text-stone-500">{{ item.quantity }} × {{ formatINR(item.unit_price) }} = {{ formatINR(item.line_total) }}</span>
               <div class="flex items-center rounded-md border border-stone-300">
                 <button
                   class="flex h-7 w-7 items-center justify-center rounded-l-md text-stone-600 hover:bg-stone-50 disabled:opacity-30"
@@ -283,6 +291,7 @@ watch(() => items.value.length, (n, prev) => {
                   @click="remove(item)"
                 ><Trash2 :size="15" /></button>
               </div>
+              </div>
             </div>
 
             <p v-if="item.available_quantity > 0 && item.available_quantity <= 3" class="mt-1 text-[11px] text-red-600">
@@ -297,6 +306,14 @@ watch(() => items.value.length, (n, prev) => {
         <h2 class="text-sm font-semibold text-ink mb-3">Order Summary</h2>
         <div class="space-y-2 text-xs">
           <div class="flex justify-between">
+            <span class="text-stone-500">Total MRP (selected)</span>
+            <span class="font-medium">{{ formatINR(selectedLines.reduce((s, i) => s + i.mrp * i.quantity, 0)) }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-stone-500">Discount on MRP</span>
+            <span class="font-medium text-emerald-600">− {{ formatINR(selectedLines.reduce((s, i) => s + i.line_discount, 0)) }}</span>
+          </div>
+          <div class="flex justify-between">
             <span class="text-stone-500">Selected items ({{ selectedCount }})</span>
             <span class="font-medium">{{ formatINR(selectedSubtotal) }}</span>
           </div>
@@ -304,13 +321,23 @@ watch(() => items.value.length, (n, prev) => {
             <span class="text-stone-500">Delivery</span>
             <span class="text-emerald-600 font-medium">FREE</span>
           </div>
+          <div v-if="cart.platformFee > 0" class="flex justify-between">
+            <span class="text-stone-500">Platform fee</span>
+            <span class="font-medium">{{ formatINR(cart.platformFee) }}</span>
+          </div>
         </div>
         <div class="my-3 border-t border-stone-200" />
         <div class="flex justify-between text-sm font-semibold">
-          <span>Total</span>
-          <span>{{ formatINR(selectedSubtotal) }}</span>
+          <span>Cart Total</span>
+          <span>{{ formatINR(selectedSubtotal + (selectedLines.length ? cart.platformFee : 0)) }}</span>
         </div>
-        <p class="mt-1 text-[11px] text-stone-500">Inclusive of all taxes</p>
+        <p class="mt-1 text-[11px] text-stone-500">Final taxes/coupon are confirmed at checkout.</p>
+        <div v-if="cart.storePolicy.dispatch_summary || cart.storePolicy.delivery_summary || cart.storePolicy.return_summary" class="mt-4 space-y-2 border-t border-stone-100 pt-3">
+          <p class="text-xs font-semibold text-stone-700">Delivery & return information</p>
+          <p v-if="cart.storePolicy.dispatch_summary" class="text-[11px] leading-relaxed text-stone-500">{{ cart.storePolicy.dispatch_summary }}</p>
+          <p v-if="cart.storePolicy.delivery_summary" class="text-[11px] leading-relaxed text-stone-500">{{ cart.storePolicy.delivery_summary }}</p>
+          <p v-if="cart.storePolicy.return_summary" class="text-[11px] leading-relaxed text-stone-500">{{ cart.storePolicy.return_summary }}</p>
+        </div>
 
         <button
           class="btn-primary btn-sm mt-4 w-full disabled:opacity-50"
