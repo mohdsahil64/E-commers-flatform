@@ -7,6 +7,9 @@ BEGIN
     IF length(normalized_phone) <> 10 OR left(normalized_phone, 1) NOT IN ('6','7','8','9') THEN
         RAISE EXCEPTION 'invalid customer mobile number' USING ERRCODE = '22023';
     END IF;
+    -- Serialize writes for the same normalized phone to close the concurrent
+    -- INSERT/UPDATE race that a trigger-side EXISTS check alone cannot prevent.
+    PERFORM pg_advisory_xact_lock(7319, hashtext(normalized_phone));
     IF EXISTS (SELECT 1 FROM users u WHERE u.account_type='customer' AND u.id <> NEW.id
       AND regexp_replace(coalesce(u.phone,''), '[^0-9]', '', 'g') IN (normalized_phone, '91'||normalized_phone)) THEN
         RAISE EXCEPTION 'customer phone already registered' USING ERRCODE = '23505', CONSTRAINT = 'ux_customer_phone_normalized';

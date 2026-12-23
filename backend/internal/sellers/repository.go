@@ -136,13 +136,13 @@ func (r *Repository) UpdateBusinessInfo(ctx context.Context, sellerID string, s 
 func (r *Repository) FillMissingBusinessInfo(ctx context.Context, sellerID string, s Seller) error {
 	ct, err := r.pool.Exec(ctx, `
 		UPDATE sellers SET
-			legal_business_name = COALESCE(NULLIF($2,''), legal_business_name),
-			business_type       = COALESCE(NULLIF($3,''), business_type),
-			owner_name          = COALESCE(NULLIF($4,''), owner_name),
-			contact_email       = COALESCE(NULLIF($5,'')::citext, contact_email),
-			contact_phone       = COALESCE(NULLIF($6,''), contact_phone),
-			gst_number          = COALESCE(NULLIF($7,''), gst_number),
-			pan_number          = COALESCE(NULLIF($8,''), pan_number)
+			legal_business_name = CASE WHEN coalesce(legal_business_name,'') = '' THEN NULLIF($2,'') ELSE legal_business_name END,
+			business_type       = CASE WHEN coalesce(business_type,'') = '' THEN NULLIF($3,'') ELSE business_type END,
+			owner_name          = CASE WHEN coalesce(owner_name,'') = '' THEN NULLIF($4,'') ELSE owner_name END,
+			contact_email       = CASE WHEN coalesce(contact_email::text,'') = '' THEN NULLIF($5,'')::citext ELSE contact_email END,
+			contact_phone       = CASE WHEN coalesce(contact_phone,'') = '' THEN NULLIF($6,'') ELSE contact_phone END,
+			gst_number          = CASE WHEN coalesce(gst_number,'') = '' THEN NULLIF($7,'') ELSE gst_number END,
+			pan_number          = CASE WHEN coalesce(pan_number,'') = '' THEN NULLIF($8,'') ELSE pan_number END
 		WHERE id = $1`,
 		sellerID, s.LegalBusinessName, s.BusinessType, s.OwnerName,
 		s.ContactEmail, s.ContactPhone, s.GSTNumber, s.PANNumber)

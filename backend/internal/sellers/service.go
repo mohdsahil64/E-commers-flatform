@@ -312,9 +312,18 @@ func (s *Service) SaveBank(ctx context.Context, sellerID string, b BankAccount) 
 
 // SavePickup validates and persists the seller pickup / store location.
 func (s *Service) SavePickup(ctx context.Context, sellerID string, a PickupAddress) error {
-	_, err := s.onboardingLocked(ctx, sellerID)
+	locked, err := s.onboardingLocked(ctx, sellerID)
 	if err != nil {
 		return err
+	}
+	if locked {
+		existing, err := s.repo.GetPickupAddress(ctx, sellerID)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			return httpx.Forbidden("onboarding_locked", "Your details are locked after submission. Contact support to change them.")
+		}
 	}
 	if s.pickupProvider == nil {
 		return httpx.Internal("pickup provider is unavailable")

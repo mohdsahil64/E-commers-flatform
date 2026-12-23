@@ -265,19 +265,19 @@ func (s *Service) ReconcileExisting(ctx context.Context, orderID, sellerScope, p
 			return err
 		}
 		// Existing provider/AWB references may only ever identify this same order.
+		var existingOrder, existingProvider, existingAWB, existingSeller string
 		err := tx.QueryRow(ctx, `
-            SELECT id::text, order_id::text, provider_shipment_id, coalesce(awb_number,'')
+            SELECT id::text, order_id::text, coalesce(provider_shipment_id,''), coalesce(awb_number,''), seller_id::text
             FROM shipments
             WHERE provider_shipment_id=$1 OR awb_number=$2
             ORDER BY created_at DESC LIMIT 1
-            FOR UPDATE`, providerID, awb).Scan(&shipmentID, new(string), new(string), new(string))
+            FOR UPDATE`, providerID, awb).Scan(&shipmentID, &existingOrder, &existingProvider, &existingAWB, &existingSeller)
 		if err == nil {
-			var existingOrder, existingProvider, existingAWB string
-			if err := tx.QueryRow(ctx, `SELECT order_id::text, provider_shipment_id, coalesce(awb_number,'') FROM shipments WHERE id=$1`, shipmentID).Scan(&existingOrder, &existingProvider, &existingAWB); err != nil {
-				return err
-			}
 			if existingOrder != orderID || existingProvider != providerID || existingAWB != awb {
 				return httpx.Conflict("shipment_reference_conflict", "Provider shipment ID or AWB is already linked to another shipment")
+			}
+			if sellerScope != "" && sellerScope != existingSeller {
+				return httpx.Forbidden("not_your_order", "Shipment does not belong to this seller")
 			}
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
