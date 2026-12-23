@@ -353,10 +353,35 @@ func (h *Handler) refresh(c *fiber.Ctx) error {
 
 func (h *Handler) logout(c *fiber.Ctx) error {
 	var body refreshBody
-	if err := c.BodyParser(&body); err == nil && body.RefreshToken != "" {
-		_ = h.svc.Logout(c.Context(), body.RefreshToken)
+	_ = c.BodyParser(&body)
+
+	// When the client supplies its refresh token, revoke that exact token and
+	// propagate database failures instead of returning a false success.
+	if token := strings.TrimSpace(body.RefreshToken); token != "" {
+		if err := h.svc.Logout(c.Context(), token); err != nil {
+			return err
+		}
+		return httpx.Message(c, "Logged out")
 	}
-	return httpx.Message(c, "Logged out")
+
+	// Customer mobile logout uses its authenticated access token to identify
+	// the customer and revoke all active refresh tokens for that single-session
+	// account. Seller/admin legacy behavior remains unchanged.
+	bearer := extractBearer(c)
+	if bearer != "" {
+		claims, err := h.manager.ParseAccess(bearer)
+		if err != nil {
+			return httpx.Unauthorized("invalid_token", "Invalid or expired token")
+		}
+		if claims.AccountType == "customer" {
+			if err := h.svc.LogoutCustomer(c.Context(), claims.UserID); err != nil {
+				return err
+			}
+		}
+		return httpx.Message(c, "Logged out")
+	}
+
+	return httpx.BadRequest("invalid_body", "refresh_token or customer access token is required")
 }
 
 func (h *Handler) me(c *fiber.Ctx) error {

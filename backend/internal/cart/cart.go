@@ -5,6 +5,7 @@ package cart
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -21,6 +22,27 @@ type Repository struct {
 // NewRepository builds a cart Repository.
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
+// StorePolicy returns customer-facing shipping and return policy values from
+// app_settings. The storefront and mobile app consume the same backend data.
+func (r *Repository) StorePolicy(ctx context.Context) (map[string]any, error) {
+	var raw []byte
+	err := r.pool.QueryRow(ctx,
+		`SELECT value FROM app_settings WHERE key = $1`,
+		"storefront_policy",
+	).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var policy map[string]any
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		return nil, err
+	}
+	return policy, nil
+}
+
 // Item is a cart line with resolved product/listing display data.
 type Item struct {
 	ID              string  `json:"id"`
@@ -33,6 +55,9 @@ type Item struct {
 	SellerName      string  `json:"seller_name"`
 	Quantity        int     `json:"quantity"`
 	UnitPrice       float64 `json:"unit_price"`
+	MRP             float64 `json:"mrp"`
+	UnitDiscount    float64 `json:"unit_discount"`
+	LineDiscount    float64 `json:"line_discount"`
 	Available       int     `json:"available_quantity"`
 	LineTotal       float64 `json:"line_total"`
 	// SellerCODEnabled mirrors the seller's COD setting so the storefront can
@@ -73,7 +98,7 @@ func (r *Repository) List(ctx context.Context, userID string) ([]Item, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT ci.id, ci.seller_listing_id, p.id, p.title, p.slug, sl.sku,
 		       coalesce((SELECT file_key FROM product_images WHERE product_id = p.id ORDER BY is_primary DESC, sort_order LIMIT 1),''),
-		       s.store_name, ci.quantity, sl.selling_price,
+		       s.store_name, ci.quantity, sl.selling_price, sl.mrp,
 		       coalesce(inv.available_quantity,0), coalesce(s.cod_enabled, TRUE)
 		FROM cart_items ci
 		JOIN seller_listings sl ON sl.id = ci.seller_listing_id
@@ -90,11 +115,16 @@ func (r *Repository) List(ctx context.Context, userID string) ([]Item, error) {
 	for rows.Next() {
 		var it Item
 		if err := rows.Scan(&it.ID, &it.SellerListingID, &it.ProductID, &it.ProductTitle,
-			&it.Slug, &it.SKU, &it.Image, &it.SellerName, &it.Quantity, &it.UnitPrice,
+			&it.Slug, &it.SKU, &it.Image, &it.SellerName, &it.Quantity, &it.UnitPrice, &it.MRP,
 			&it.Available, &it.SellerCODEnabled); err != nil {
 			return nil, err
 		}
 		it.LineTotal = it.UnitPrice * float64(it.Quantity)
+		it.UnitDiscount = it.MRP - it.UnitPrice
+		if it.UnitDiscount < 0 {
+			it.UnitDiscount = 0
+		}
+		it.LineDiscount = it.UnitDiscount * float64(it.Quantity)
 		out = append(out, it)
 	}
 	return out, rows.Err()

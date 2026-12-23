@@ -132,24 +132,21 @@ func (r *Repository) UpdateBusinessInfo(ctx context.Context, sellerID string, s 
 	return err
 }
 
-// FillMissingBusinessInfo sets business/owner/contact/tax fields ONLY where the
-// stored value is currently empty. A value that is already present is never
-// overwritten, so this is safe to expose even after the store is approved
-// (the seller can add e.g. a missing GST number, but cannot change one that
-// is already on file).
+// FillMissingBusinessInfo updates only non-empty business detail fields.
 func (r *Repository) FillMissingBusinessInfo(ctx context.Context, sellerID string, s Seller) error {
 	ct, err := r.pool.Exec(ctx, `
 		UPDATE sellers SET
-			legal_business_name = CASE WHEN coalesce(legal_business_name,'') = '' THEN $2 ELSE legal_business_name END,
-			business_type       = CASE WHEN coalesce(business_type,'') = '' THEN $3 ELSE business_type END,
-			owner_name          = CASE WHEN coalesce(owner_name,'') = '' THEN $4 ELSE owner_name END,
-			contact_email       = CASE WHEN coalesce(contact_email::text,'') = '' THEN NULLIF($5,'')::citext ELSE contact_email END,
-			contact_phone       = CASE WHEN coalesce(contact_phone,'') = '' THEN NULLIF($6,'') ELSE contact_phone END,
-			gst_number          = CASE WHEN coalesce(gst_number,'') = '' THEN NULLIF($7,'') ELSE gst_number END,
-			pan_number          = CASE WHEN coalesce(pan_number,'') = '' THEN NULLIF($8,'') ELSE pan_number END
+			legal_business_name = COALESCE(NULLIF($2,''), legal_business_name),
+			business_type       = COALESCE(NULLIF($3,''), business_type),
+			owner_name          = COALESCE(NULLIF($4,''), owner_name),
+			contact_email       = COALESCE(NULLIF($5,'')::citext, contact_email),
+			contact_phone       = COALESCE(NULLIF($6,''), contact_phone),
+			gst_number          = COALESCE(NULLIF($7,''), gst_number),
+			pan_number          = COALESCE(NULLIF($8,''), pan_number)
 		WHERE id = $1`,
 		sellerID, s.LegalBusinessName, s.BusinessType, s.OwnerName,
 		s.ContactEmail, s.ContactPhone, s.GSTNumber, s.PANNumber)
+
 	if err != nil {
 		return err
 	}
@@ -299,23 +296,17 @@ func (r *Repository) GetBankAccount(ctx context.Context, sellerID string) (*Bank
 	return &b, nil
 }
 
-// SavePickupAddress upserts the seller's default pickup / store location.
+// SavePickupAddress activates a courier-registered pickup location without deleting the previous location.
 func (r *Repository) SavePickupAddress(ctx context.Context, sellerID string, a PickupAddress) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx,
-			`DELETE FROM seller_pickup_addresses WHERE seller_id = $1`, sellerID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE seller_pickup_addresses SET is_default=FALSE WHERE seller_id=$1 AND is_default=TRUE`, sellerID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `
-			INSERT INTO seller_pickup_addresses
-				(seller_id, label, contact_name, contact_phone, line1, line2, city, state, pincode, country, is_default)
-			VALUES ($1,COALESCE(NULLIF($2,''),'Primary'),$3,$4,$5,$6,$7,$8,$9,COALESCE(NULLIF($10,''),'India'),TRUE)`,
-			sellerID, a.Label, a.ContactName, a.ContactPhone, a.Line1, a.Line2, a.City, a.State, a.Pincode, a.Country)
+		_, err := tx.Exec(ctx, `INSERT INTO seller_pickup_addresses (seller_id,label,contact_name,contact_phone,line1,line2,city,state,pincode,country,is_default,shiprocket_pickup_nickname) VALUES ($1,COALESCE(NULLIF($2,''),'Primary'),$3,$4,$5,$6,$7,$8,$9,COALESCE(NULLIF($10,''),'India'),TRUE,$11)`, sellerID, a.Label, a.ContactName, a.ContactPhone, a.Line1, a.Line2, a.City, a.State, a.Pincode, a.Country, a.ProviderNickname)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx,
-			`UPDATE seller_onboarding SET pickup_completed = TRUE WHERE seller_id = $1`, sellerID)
+		_, err = tx.Exec(ctx, `UPDATE seller_onboarding SET pickup_completed=TRUE WHERE seller_id=$1`, sellerID)
 		return err
 	})
 }
@@ -325,10 +316,10 @@ func (r *Repository) GetPickupAddress(ctx context.Context, sellerID string) (*Pi
 	var a PickupAddress
 	err := r.pool.QueryRow(ctx, `
 		SELECT coalesce(label,''), contact_name, contact_phone, line1, coalesce(line2,''),
-		       city, state, pincode, coalesce(country,'India')
+		       city, state, pincode, coalesce(country,'India'), coalesce(shiprocket_pickup_nickname,'')
 		FROM seller_pickup_addresses WHERE seller_id = $1 ORDER BY is_default DESC, created_at DESC LIMIT 1`,
 		sellerID).Scan(&a.Label, &a.ContactName, &a.ContactPhone, &a.Line1, &a.Line2,
-		&a.City, &a.State, &a.Pincode, &a.Country)
+		&a.City, &a.State, &a.Pincode, &a.Country, &a.ProviderNickname)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

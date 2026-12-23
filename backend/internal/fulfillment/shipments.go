@@ -67,10 +67,10 @@ func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: po
 
 // Service composes the courier provider with persistence.
 type Service struct {
-	repo     *Repository
-	courier  shipping.Provider
-	notify   StatusNotifier
-	baseURL  string // storefront base URL for self-ship labels
+	repo    *Repository
+	courier shipping.Provider
+	notify  StatusNotifier
+	baseURL string // storefront base URL for self-ship labels
 }
 
 // NewService builds a fulfillment Service.
@@ -124,17 +124,30 @@ func (s *Service) CreateForOrder(ctx context.Context, orderID, sellerID string) 
 	}
 
 	pickup := s.loadPickup(ctx, sellerID)
+	if strings.TrimSpace(pickup.Name) == "" || strings.TrimSpace(pickup.Phone) == "" ||
+		strings.TrimSpace(pickup.Line1) == "" || strings.TrimSpace(pickup.City) == "" ||
+		strings.TrimSpace(pickup.State) == "" || strings.TrimSpace(pickup.Pincode) == "" {
+		return nil, httpx.BadRequest("seller_pickup_incomplete", "Complete the seller pickup address before creating a shipment")
+	}
 
 	// Each seller ships from their OWN pickup location. We register the seller's
 	// warehouse with the courier under a deterministic nickname (idempotent), so
 	// the courier collects from the correct address. Sellers never touch this.
-	nickname := pickupNickname(sellerID)
-	var sellerEmail string
-	_ = s.repo.pool.QueryRow(ctx, `SELECT coalesce(contact_email,'') FROM sellers WHERE id=$1`, sellerID).Scan(&sellerEmail)
-	if reg, rerr := s.courier.RegisterPickupLocation(ctx, shipping.PickupLocationInput{
-		Nickname: nickname, Address: pickup, Email: sellerEmail,
-	}); rerr == nil && reg != "" {
-		nickname = reg
+	// Reuse an existing Shiprocket pickup nickname; do not re-register it.
+	nickname := strings.TrimSpace(s.loadPickupNickname(ctx, sellerID))
+	if nickname == "" {
+		nickname = pickupNickname(sellerID)
+		var sellerEmail, vendorName string
+		_ = s.repo.pool.QueryRow(ctx, `SELECT coalesce(contact_email,''), coalesce(store_name,'') FROM sellers WHERE id=$1`, sellerID).Scan(&sellerEmail, &vendorName)
+		reg, rerr := s.courier.RegisterPickupLocation(ctx, shipping.PickupLocationInput{
+			Nickname: nickname, Address: pickup, Email: sellerEmail, VendorName: vendorName,
+		})
+		if rerr != nil {
+			return nil, httpx.Internal("pickup registration failed: " + rerr.Error())
+		}
+		if strings.TrimSpace(reg) != "" {
+			nickname = strings.TrimSpace(reg)
+		}
 	}
 
 	// Real line items for this seller's part of the order (name/sku/qty/price).
@@ -235,6 +248,117 @@ func (s *Service) CreateForOrder(ctx context.Context, orderID, sellerID string) 
 	return s.Get(ctx, shipmentID)
 }
 
+// ReconcileExisting attaches an already-created Shiprocket shipment without
+// contacting the courier. Repeated calls for the same identifiers are safe.
+func (s *Service) ReconcileExisting(ctx context.Context, orderID, sellerScope, providerID, awb, courier string) (*Shipment, error) {
+	orderID = strings.TrimSpace(orderID)
+	providerID = strings.TrimSpace(providerID)
+	awb = strings.TrimSpace(awb)
+	courier = strings.TrimSpace(courier)
+	if orderID == "" || providerID == "" || awb == "" || courier == "" {
+		return nil, httpx.BadRequest("invalid_reconcile", "order_id, provider_shipment_id, awb_number and courier_name are required")
+	}
+
+	var shipmentID string
+	err := pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext($1))", orderID); err != nil {
+			return err
+		}
+		// Existing provider/AWB references may only ever identify this same order.
+		err := tx.QueryRow(ctx, `
+            SELECT id::text, order_id::text, provider_shipment_id, coalesce(awb_number,'')
+            FROM shipments
+            WHERE provider_shipment_id=$1 OR awb_number=$2
+            ORDER BY created_at DESC LIMIT 1
+            FOR UPDATE`, providerID, awb).Scan(&shipmentID, new(string), new(string), new(string))
+		if err == nil {
+			var existingOrder, existingProvider, existingAWB string
+			if err := tx.QueryRow(ctx, `SELECT order_id::text, provider_shipment_id, coalesce(awb_number,'') FROM shipments WHERE id=$1`, shipmentID).Scan(&existingOrder, &existingProvider, &existingAWB); err != nil {
+				return err
+			}
+			if existingOrder != orderID || existingProvider != providerID || existingAWB != awb {
+				return httpx.Conflict("shipment_reference_conflict", "Provider shipment ID or AWB is already linked to another shipment")
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		} else {
+			var sellerID string
+			var itemCount int
+			if err := tx.QueryRow(ctx, `
+                SELECT (array_agg(seller_id))[1]::text, count(*)
+                FROM order_items WHERE order_id=$1 AND item_status='ready_to_ship'`, orderID).Scan(&sellerID, &itemCount); err != nil {
+				return err
+			}
+			if itemCount == 0 || sellerID == "" {
+				return httpx.Conflict("no_ready_items", "Order has no ready-to-ship items to reconcile")
+			}
+			var otherSellerCount int
+			if err := tx.QueryRow(ctx, `SELECT count(DISTINCT seller_id) FROM order_items WHERE order_id=$1 AND item_status='ready_to_ship'`, orderID).Scan(&otherSellerCount); err != nil {
+				return err
+			}
+			if otherSellerCount != 1 {
+				return httpx.Conflict("multiple_sellers", "Reconcile requires one seller per provider shipment")
+			}
+			if sellerScope != "" && sellerScope != sellerID {
+				return httpx.Forbidden("not_your_order", "Order does not belong to this seller")
+			}
+			// Refuse to steal an order item already assigned to another shipment.
+			var linked int
+			if err := tx.QueryRow(ctx, `
+                SELECT count(*) FROM shipment_items si
+                JOIN order_items oi ON oi.id=si.order_item_id
+                WHERE oi.order_id=$1 AND oi.item_status='ready_to_ship'`, orderID).Scan(&linked); err != nil {
+				return err
+			}
+			if linked != 0 {
+				return httpx.Conflict("items_already_linked", "One or more ready-to-ship items are already linked to a shipment")
+			}
+			if err := tx.QueryRow(ctx, `
+                INSERT INTO shipments (order_id,seller_id,provider,ship_type,awb_number,courier_name,
+                    status,direction,tracking_url,provider_shipment_id)
+                VALUES ($1,$2,'shiprocket','courier',$3,$4,'label_generated','forward',$5,$6)
+                RETURNING id::text`, orderID, sellerID, awb, courier, "https://shiprocket.co/tracking/"+awb, providerID).Scan(&shipmentID); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx, `SELECT id, quantity FROM order_items WHERE order_id=$1 AND seller_id=$2 AND item_status='ready_to_ship' FOR UPDATE`, orderID, sellerID)
+			if err != nil {
+				return err
+			}
+			type item struct {
+				id  string
+				qty int
+			}
+			var items []item
+			for rows.Next() {
+				var it item
+				if err := rows.Scan(&it.id, &it.qty); err != nil {
+					rows.Close()
+					return err
+				}
+				items = append(items, it)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			if len(items) == 0 {
+				return fmt.Errorf("no eligible order items")
+			}
+			for _, it := range items {
+				if _, err := tx.Exec(ctx, `INSERT INTO shipment_items(shipment_id,order_item_id,quantity) VALUES($1,$2,$3)`, shipmentID, it.id, it.qty); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.addEvent(ctx, s.repo.pool, shipmentID, "label_generated", "", "Existing Shiprocket shipment reconciled · AWB "+awb)
+	return s.Get(ctx, shipmentID)
+}
+
 // SelfShip records a seller-fulfilled (self-delivery) shipment. No courier is
 // contacted; the seller prints the ZOLIDO self-ship label and delivers the
 // order themselves, then marks it delivered. Returns the created shipment.
@@ -313,7 +437,7 @@ func (s *Service) SelfShip(ctx context.Context, orderID, sellerID string) (*Ship
 // shipment belongs to the seller.
 func (s *Service) SelfShipLabelData(ctx context.Context, shipmentID, sellerID string) (*labelpdf.Label, error) {
 	var (
-		orderID, orderNumber, awb, shipType string
+		orderID, orderNumber, awb, shipType       string
 		toName, toPhone, l1, l2, city, state, pin string
 	)
 	err := s.repo.pool.QueryRow(ctx, `
@@ -746,6 +870,12 @@ func (s *Service) explainBlocked(ctx context.Context, shipmentID, sellerID strin
 	}
 	return httpx.Conflict("invalid_state", fmt.Sprintf(
 		"This shipment is already %s, so that action isn't available.", strings.ReplaceAll(status, "_", " ")))
+}
+
+func (s *Service) loadPickupNickname(ctx context.Context, sellerID string) string {
+	var nickname string
+	_ = s.repo.pool.QueryRow(ctx, `SELECT coalesce(shiprocket_pickup_nickname,'') FROM seller_pickup_addresses WHERE seller_id=$1 AND is_default=TRUE ORDER BY created_at DESC LIMIT 1`, sellerID).Scan(&nickname)
+	return nickname
 }
 
 func (s *Service) loadPickup(ctx context.Context, sellerID string) shipping.Address {

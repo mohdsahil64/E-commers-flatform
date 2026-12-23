@@ -46,9 +46,8 @@ type CreateShipmentInput struct {
 	COD         bool
 	CODAmount   float64
 	Return      bool
-	// PickupLocation is the courier-registered pickup nickname for the seller
-	// whose items are shipping. Each seller has its own pickup location so the
-	// courier collects from the correct warehouse. Empty falls back to default.
+	// PickupLocation is the required courier-registered pickup nickname for this seller.
+	// Shipment creation must never fall back to the account default.
 	PickupLocation string
 	// Items are the line items in this seller's shipment (name/qty/price) so the
 	// courier manifest/label reflects the real contents.
@@ -66,9 +65,10 @@ type ShipmentItem struct {
 // PickupLocationInput registers a seller's warehouse/pickup point with the
 // courier so shipments can be collected from that seller's address.
 type PickupLocationInput struct {
-	Nickname string // unique per seller, e.g. "seller_<id>"
-	Address  Address
-	Email    string
+	Nickname   string // unique per seller, e.g. "seller_<id>"
+	Address    Address
+	Email      string
+	VendorName string
 }
 
 // Shipment is the courier's created shipment handle.

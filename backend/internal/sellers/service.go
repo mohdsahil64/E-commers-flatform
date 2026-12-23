@@ -2,6 +2,10 @@ package sellers
 
 import (
 	"context"
+	"fmt"
+	"github.com/google/uuid"
+	"github.com/zolido/backend/internal/shipping"
+	"log/slog"
 	"net/mail"
 	"regexp"
 	"strings"
@@ -23,6 +27,7 @@ type Service struct {
 	hook              LifecycleHook
 	defaultCommission float64
 	bcryptCost        int
+	pickupProvider    shipping.Provider
 }
 
 // NewService builds a seller Service. hook may be nil.
@@ -32,6 +37,9 @@ func NewService(repo *Repository, hook LifecycleHook) *Service {
 	}
 	return &Service{repo: repo, hook: hook, defaultCommission: 12.0, bcryptCost: 10}
 }
+
+// WithPickupProvider attaches the courier used to register pickup points.
+func (s *Service) WithPickupProvider(p shipping.Provider) *Service { s.pickupProvider = p; return s }
 
 // WithBcryptCost sets the cost used when hashing a changed password.
 func (s *Service) WithBcryptCost(cost int) *Service {
@@ -304,22 +312,39 @@ func (s *Service) SaveBank(ctx context.Context, sellerID string, b BankAccount) 
 
 // SavePickup validates and persists the seller pickup / store location.
 func (s *Service) SavePickup(ctx context.Context, sellerID string, a PickupAddress) error {
-	locked, err := s.onboardingLocked(ctx, sellerID)
+	_, err := s.onboardingLocked(ctx, sellerID)
 	if err != nil {
 		return err
 	}
-	if locked {
-		// Same rule as the bank account: add if missing, never replace.
-		existing, err := s.repo.GetPickupAddress(ctx, sellerID)
-		if err != nil {
-			return err
-		}
-		if existing != nil {
-			return httpx.Forbidden("onboarding_locked", "Your details are locked after submission. Contact support to change them.")
-		}
+	if s.pickupProvider == nil {
+		return httpx.Internal("pickup provider is unavailable")
 	}
-	if a.ContactName == "" || a.ContactPhone == "" || a.Line1 == "" || a.City == "" || a.State == "" || a.Pincode == "" {
+	if a.ContactName == "" || a.ContactPhone == "" || strings.TrimSpace(a.Line1) == "" || a.City == "" || a.State == "" || a.Pincode == "" {
 		return httpx.BadRequest("validation_failed", "Contact, address, city, state and pincode are required")
+	}
+	pickupAddressIdentifier := regexp.MustCompile(`(?i)(house\s*(no\.?|number)|h\.?\s*no\.?|flat\s*(no\.?|number)|shop\s*(no\.?|number)|road\s*(no\.?|number)|plot\s*(no\.?|number)|door\s*(no\.?|number))\s*[:#.-]?\s*[a-z0-9-]+`)
+	if !pickupAddressIdentifier.MatchString(a.Line1) {
+		return httpx.BadRequest("pickup_address_number_required", "House / Flat Number, Shop Number or Road Number is required in Address Line 1.")
+	}
+	id := strings.ReplaceAll(sellerID, "-", "")
+	if len(id) > 10 {
+		id = id[:10]
+	}
+	a.ProviderNickname = fmt.Sprintf("seller_%s_%s", id, strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
+	var sellerEmail, vendorName string
+	_ = s.repo.pool.QueryRow(ctx, `SELECT coalesce(contact_email::text,''),coalesce(store_name,'') FROM sellers WHERE id=$1`, sellerID).Scan(&sellerEmail, &vendorName)
+	registered, regErr := s.pickupProvider.RegisterPickupLocation(ctx, shipping.PickupLocationInput{Nickname: a.ProviderNickname, Address: shipping.Address{Name: a.ContactName, Phone: a.ContactPhone, Line1: a.Line1, Line2: a.Line2, City: a.City, State: a.State, Pincode: a.Pincode, Country: a.Country}, Email: sellerEmail, VendorName: vendorName})
+	if regErr != nil {
+		// Log the courier's validation response for diagnosis; never log the submitted address payload.
+		slog.Error("seller pickup registration failed", "seller_id", sellerID, "provider", s.pickupProvider.Name(), "error", regErr)
+		msg := "Pickup address could not be registered. Check the address details and try again. Your existing pickup address is unchanged."
+		if strings.Contains(strings.ToLower(regErr.Error()), "address line 1") {
+			msg = "House / Flat number or Road number is missing. Please enter it in Address line 1 and save again. Your existing pickup address is unchanged."
+		}
+		return httpx.Conflict("pickup_registration_failed", msg)
+	}
+	if strings.TrimSpace(registered) != "" {
+		a.ProviderNickname = registered
 	}
 	return s.repo.SavePickupAddress(ctx, sellerID, a)
 }

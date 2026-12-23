@@ -42,12 +42,12 @@ type PasswordResetSender func(ctx context.Context, e PasswordResetEmail)
 
 // Service holds auth business logic.
 type Service struct {
-	repo        *Repository
-	tokens      *Manager
-	bcryptCost  int
-	otpStore    *OTPStore
-	otpSender   OTPSender
-	resetSender PasswordResetSender
+	repo              *Repository
+	tokens            *Manager
+	bcryptCost        int
+	otpStore          *OTPStore
+	otpSender         OTPSender
+	resetSender       PasswordResetSender
 	verifyEmailSender VerifyEmailSender
 
 	// Admin employee first-login setup (see staff_setup.go).
@@ -119,6 +119,15 @@ type RegisterCustomerInput struct {
 // wishlist in a single transaction, then issues tokens.
 func (s *Service) RegisterCustomer(ctx context.Context, in RegisterCustomerInput, ua, ip string) (*TokenPair, error) {
 	email := normalizeEmail(in.Email)
+	phone := normalizeCustomerPhone(in.Phone)
+	if !validIndianMobile(phone) {
+		return nil, httpx.BadRequest("invalid_phone", "Enter a valid 10-digit Indian mobile number")
+	}
+	if existing, phoneErr := s.repo.FindUserByPhone(ctx, "customer", phone); phoneErr == nil && existing != nil {
+		return nil, httpx.Conflict("phone_already_registered", "This number is already registered. Please sign in to your existing account.")
+	} else if phoneErr != nil && !errors.Is(phoneErr, ErrNotFound) {
+		return nil, phoneErr
+	}
 	exists, err := s.repo.EmailExists(ctx, "customer", email)
 	if err != nil {
 		return nil, err
@@ -137,7 +146,7 @@ func (s *Service) RegisterCustomer(ctx context.Context, in RegisterCustomerInput
 		id, err := s.repo.CreateUser(ctx, tx, UserRecord{
 			AccountType:  "customer",
 			Email:        email,
-			Phone:        in.Phone,
+			Phone:        phone,
 			PasswordHash: hash,
 			FullName:     in.FullName,
 			Status:       "active",
@@ -371,8 +380,8 @@ func (s *Service) RequestOTP(ctx context.Context, phone string) error {
 	if s.otpStore == nil || s.otpSender == nil {
 		return httpx.Internal("OTP login is not configured")
 	}
-	p := normalizePhone(phone)
-	if !validPhone(p) {
+	p := normalizeCustomerPhone(phone)
+	if !validIndianMobile(p) {
 		return httpx.BadRequest("invalid_phone", "Enter a valid mobile number")
 	}
 	if !s.otpStore.CanSend(p) {
@@ -393,8 +402,8 @@ func (s *Service) VerifyOTP(ctx context.Context, phone, code, ua, ip string) (*T
 	if s.otpStore == nil {
 		return nil, httpx.Internal("OTP login is not configured")
 	}
-	p := normalizePhone(phone)
-	if !validPhone(p) {
+	p := normalizeCustomerPhone(phone)
+	if !validIndianMobile(p) {
 		return nil, httpx.BadRequest("invalid_phone", "Enter a valid mobile number")
 	}
 	if !s.otpStore.Verify(p, strings.TrimSpace(code)) {
@@ -494,6 +503,13 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh, ua, ip string) (*Toke
 // Logout revokes a refresh token.
 func (s *Service) Logout(ctx context.Context, rawRefresh string) error {
 	return s.repo.RevokeRefreshToken(ctx, HashToken(rawRefresh))
+}
+
+// LogoutCustomer revokes every active refresh token for the authenticated
+// customer. Customer sessions are single-session by design, and the mobile
+// client may not include the opaque refresh token in its logout request.
+func (s *Service) LogoutCustomer(ctx context.Context, userID string) error {
+	return s.repo.RevokeAllForUser(ctx, userID)
 }
 
 // RequestPasswordReset starts the forgot-password flow for an email/password
@@ -646,6 +662,34 @@ func (s *Service) issueForUser(ctx context.Context, userID, accountType, email, 
 }
 
 func normalizeEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
+
+// normalizeCustomerPhone stores Indian customer identities as exactly 10 national digits.
+// Accepts local 10-digit input or an explicit +91 / 91 country-code prefix.
+func normalizeCustomerPhone(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	digits := b.String()
+	if len(digits) == 12 && strings.HasPrefix(digits, "91") {
+		digits = digits[2:]
+	}
+	return digits
+}
+
+func validIndianMobile(phone string) bool {
+	if len(phone) != 10 {
+		return false
+	}
+	for _, r := range phone {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return phone[0] >= '6' && phone[0] <= '9'
+}
 
 // normalizePhone strips spaces, dashes and parentheses, keeping a leading '+'
 // and digits. This gives a stable identifier regardless of input formatting.

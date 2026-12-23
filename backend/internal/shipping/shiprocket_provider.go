@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,6 +24,9 @@ import (
 // The full forward flow is: create adhoc order -> assign AWB (auto-selects a
 // courier) -> generate label -> request pickup. Tracking is polled by AWB and
 // also delivered via webhook (handled in the fulfillment/webhook layer).
+// One-shot diagnostic: logs one masked adhoc-order payload, then stays silent.
+var shiprocketPayloadDiagnosticOnce sync.Once
+
 type shiprocketProvider struct {
 	email    string
 	password string
@@ -97,6 +101,20 @@ func (p *shiprocketProvider) doJSON(ctx context.Context, method, path string, pa
 	var bodyReader io.Reader
 	if payload != nil {
 		b, _ := json.Marshal(payload)
+		if path == "/orders/create/adhoc" {
+			shiprocketPayloadDiagnosticOnce.Do(func() {
+				var diagnostic map[string]any
+				if json.Unmarshal(b, &diagnostic) == nil {
+					for _, key := range []string{"billing_customer_name", "billing_address", "billing_address_2", "billing_city", "billing_pincode", "billing_country", "billing_phone", "pickup_location", "order_items"} {
+						if _, ok := diagnostic[key]; ok {
+							diagnostic[key] = "[REDACTED]"
+						}
+					}
+					masked, _ := json.Marshal(diagnostic)
+					slog.Info("shiprocket one-shot outbound payload diagnostic (PII masked)", "path", path, "payload", string(masked))
+				}
+			})
+		}
 		bodyReader = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, p.base+path, bodyReader)
@@ -128,9 +146,9 @@ func (p *shiprocketProvider) CheckServiceability(ctx context.Context, in Service
 	var out struct {
 		Data struct {
 			AvailableCourierCompanies []struct {
-				CourierName    string  `json:"courier_name"`
-				Rate           float64 `json:"rate"`
-				EstimatedDays  string  `json:"estimated_delivery_days"`
+				CourierName   string  `json:"courier_name"`
+				Rate          float64 `json:"rate"`
+				EstimatedDays string  `json:"estimated_delivery_days"`
 			} `json:"available_courier_companies"`
 		} `json:"data"`
 	}
@@ -153,6 +171,9 @@ func (p *shiprocketProvider) CheckServiceability(ctx context.Context, in Service
 // ── create shipment (adhoc order + assign AWB) ──────────────────────────────
 
 func (p *shiprocketProvider) CreateShipment(ctx context.Context, in CreateShipmentInput) (*Shipment, error) {
+	if strings.TrimSpace(in.PickupLocation) == "" {
+		return nil, fmt.Errorf("seller pickup location nickname is required; refusing default pickup fallback")
+	}
 	// Build the order_items from the real shipment lines (fallback to a single
 	// line if none were supplied).
 	var items []map[string]any
@@ -182,7 +203,7 @@ func (p *shiprocketProvider) CreateShipment(ctx context.Context, in CreateShipme
 	payload := map[string]any{
 		"order_id":              in.OrderNumber,
 		"order_date":            time.Now().Format("2006-01-02 15:04"),
-		"pickup_location":       nonEmpty(in.PickupLocation, p.pickupIDOrDefault()),
+		"pickup_location":       strings.TrimSpace(in.PickupLocation),
 		"billing_customer_name": in.Delivery.Name,
 		"billing_last_name":     "",
 		"billing_address":       in.Delivery.Line1,
@@ -197,12 +218,12 @@ func (p *shiprocketProvider) CreateShipment(ctx context.Context, in CreateShipme
 		"payment_method":        codMethod(in.COD),
 		"sub_total":             subTotal,
 		"length":                10, "breadth": 10, "height": 5,
-		"weight":                float64(maxInt(in.WeightGrams, 100)) / 1000.0,
+		"weight": float64(maxInt(in.WeightGrams, 100)) / 1000.0,
 	}
 	var created struct {
-		OrderID     int    `json:"order_id"`
-		ShipmentID  int    `json:"shipment_id"`
-		Status      string `json:"status"`
+		OrderID    int    `json:"order_id"`
+		ShipmentID int    `json:"shipment_id"`
+		Status     string `json:"status"`
 	}
 	if err := p.doJSON(ctx, http.MethodPost, "/orders/create/adhoc", payload, &created); err != nil {
 		return nil, err
@@ -210,6 +231,9 @@ func (p *shiprocketProvider) CreateShipment(ctx context.Context, in CreateShipme
 
 	// 2) Assign an AWB (auto-selects the cheapest available courier). The AWB
 	//    response also carries the freight charge the platform account is billed.
+	if created.ShipmentID <= 0 {
+		return nil, fmt.Errorf("shiprocket created order %d without a valid shipment_id; refusing to persist an untrackable shipment", created.OrderID)
+	}
 	var awbResp struct {
 		Response struct {
 			Data struct {
@@ -220,10 +244,15 @@ func (p *shiprocketProvider) CreateShipment(ctx context.Context, in CreateShipme
 			} `json:"data"`
 		} `json:"response"`
 	}
-	_ = p.doJSON(ctx, http.MethodPost, "/courier/assign/awb",
-		map[string]any{"shipment_id": created.ShipmentID}, &awbResp)
+	if err := p.doJSON(ctx, http.MethodPost, "/courier/assign/awb",
+		map[string]any{"shipment_id": created.ShipmentID}, &awbResp); err != nil {
+		return nil, fmt.Errorf("shiprocket AWB assignment failed for shipment %d: %w", created.ShipmentID, err)
+	}
 
-	awb := awbResp.Response.Data.AWBCode
+	awb := strings.TrimSpace(awbResp.Response.Data.AWBCode)
+	if awb == "" {
+		return nil, fmt.Errorf("shiprocket AWB assignment returned an empty AWB for shipment %d", created.ShipmentID)
+	}
 	courier := nonEmpty(awbResp.Response.Data.CourierName, "Shiprocket")
 
 	// Capture the actual freight billed to the platform. Prefer the AWB
@@ -334,22 +363,22 @@ func (p *shiprocketProvider) RegisterPickupLocation(ctx context.Context, in Pick
 		"name":            nonEmpty(in.Address.Name, in.Nickname),
 		"email":           nonEmpty(in.Email, "seller@zolido.in"),
 		"phone":           in.Address.Phone,
-		"address":         in.Address.Line1,
-		"address_2":       in.Address.Line2,
-		"city":            in.Address.City,
-		"state":           in.Address.State,
-		"country":         nonEmpty(in.Address.Country, "India"),
-		"pin_code":        in.Address.Pincode,
+		// Shiprocket validates the primary address field independently and rejects
+		// short first lines. Combine the seller's saved address lines for its
+		// primary address while retaining the second line as supplementary detail.
+		"address":      strings.TrimSpace(strings.TrimSpace(in.Address.Line1) + " " + strings.TrimSpace(in.Address.Line2)),
+		"address_2":    in.Address.Line2,
+		"city":         in.Address.City,
+		"state":        in.Address.State,
+		"country":      nonEmpty(in.Address.Country, "India"),
+		"pin_code":     in.Address.Pincode,
+		"address_type": "vendor",
+		"vendor_name":  nonEmpty(in.VendorName, in.Address.Name),
 	}
 	err := p.doJSON(ctx, http.MethodPost, "/settings/company/addpickup", payload, nil)
 	if err != nil {
-		// Already-registered nicknames come back as an error; treat as success so
-		// the operation is idempotent and safe to retry.
-		if strings.Contains(strings.ToLower(err.Error()), "already") ||
-			strings.Contains(err.Error(), "422") {
-			return in.Nickname, nil
-		}
-		return "", err
+		// HTTP 422 may be a validation failure; never treat it as duplicate success.
+		return "", fmt.Errorf("pickup location %q registration failed: %w", in.Nickname, err)
 	}
 	return in.Nickname, nil
 }
@@ -394,21 +423,29 @@ func normalizeStatus(s string) string { return NormalizeStatus(s) }
 // statuses (picked_up | in_transit | out_for_delivery | delivered | returned |
 // cancelled). Exported so webhook handlers can reuse the same mapping.
 func NormalizeStatus(s string) string {
-	l := strings.ToLower(s)
+	l := strings.ToLower(strings.TrimSpace(s))
 	switch {
+	case l == "":
+		return "unknown"
 	case strings.Contains(l, "delivered"):
 		return "delivered"
 	case strings.Contains(l, "out for delivery"), strings.Contains(l, "ofd"):
 		return "out_for_delivery"
-	case strings.Contains(l, "in transit"), strings.Contains(l, "transit"):
+	case strings.Contains(l, "in transit"), strings.Contains(l, "in-transit"), l == "transit":
 		return "in_transit"
-	case strings.Contains(l, "picked"), strings.Contains(l, "pickup"):
+	case strings.Contains(l, "pickup scheduled"), strings.Contains(l, "pickup pending"), strings.Contains(l, "scheduled for pickup"):
+		return "pickup_scheduled"
+	case strings.Contains(l, "picked up"), strings.Contains(l, "picked-up"), strings.Contains(l, "picked"):
 		return "picked_up"
+	case strings.Contains(l, "bad/incomplete address"), strings.Contains(l, "address issue"), strings.Contains(l, "exception"), strings.Contains(l, "undelivered"):
+		return "exception"
+	case strings.Contains(l, "manifest"), strings.Contains(l, "label generated"), strings.Contains(l, "awb assigned"):
+		return "label_generated"
 	case strings.Contains(l, "rto"), strings.Contains(l, "return"):
 		return "returned"
 	case strings.Contains(l, "cancel"):
 		return "cancelled"
 	default:
-		return "in_transit"
+		return "unknown"
 	}
 }
