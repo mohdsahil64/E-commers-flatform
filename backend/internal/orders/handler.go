@@ -35,6 +35,7 @@ func (h *Handler) RegisterCustomer(r fiber.Router) {
 	}
 	checkoutLimit := httpx.KeyLimiter(8, time.Minute, userKey,
 		"Too many checkout attempts. Please try again shortly.")
+	r.Post("/checkout/preview", checkoutLimit, h.checkoutPreview)
 	r.Post("/checkout", checkoutLimit, h.checkout)
 	r.Get("/orders", h.customerList)
 	r.Get("/orders/:id", h.customerGet)
@@ -75,6 +76,22 @@ type checkoutBody struct {
 	// Optional: only check out these cart lines (by seller_listing_id). When
 	// omitted/empty the whole cart is ordered.
 	SelectedListingIDs []string `json:"selected_listing_ids"`
+}
+
+func (h *Handler) checkoutPreview(c *fiber.Ctx) error {
+	var b struct {
+		AddressID          string   `json:"address_id"`
+		CouponCode         string   `json:"coupon_code"`
+		SelectedListingIDs []string `json:"selected_listing_ids"`
+	}
+	if err := c.BodyParser(&b); err != nil {
+		return httpx.BadRequest("invalid_body", "Invalid request body")
+	}
+	quote, err := h.svc.Preview(c.Context(), CheckoutPreviewInput{UserID: auth.From(c).UserID, AddressID: b.AddressID, CouponCode: b.CouponCode, SelectedListingIDs: b.SelectedListingIDs})
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, quote)
 }
 
 func (h *Handler) checkout(c *fiber.Ctx) error {
@@ -177,6 +194,7 @@ func (h *Handler) customerInvoice(c *fiber.Ctx) error {
 		Discount:    discount,
 		Tax:         rupees(o.TaxTotal),
 		Shipping:    shippingLabel(o.ShippingTotal),
+		PlatformFee: rupees(o.PlatformFeeTotal),
 		Total:       rupees(o.GrandTotal),
 		PaymentInfo: payment,
 	})

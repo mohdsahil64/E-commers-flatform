@@ -1,0 +1,3 @@
+-- Intentionally a no-op: the up migration uses ON CONFLICT DO NOTHING and
+-- may leave a pre-existing storefront_policy row untouched. Deleting it here
+-- would remove data that this migration did not create.

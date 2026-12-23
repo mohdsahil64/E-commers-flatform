@@ -27,6 +27,7 @@ import (
 	"github.com/zolido/backend/internal/orders"
 	"github.com/zolido/backend/internal/packaging"
 	"github.com/zolido/backend/internal/payments"
+	"github.com/zolido/backend/internal/platformsettings"
 	"github.com/zolido/backend/internal/returns"
 	"github.com/zolido/backend/internal/reviews"
 	"github.com/zolido/backend/internal/sellers"
@@ -152,7 +153,8 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	}
 	sellerService := sellers.NewService(sellerRepo, sellerHook).
 		WithDefaultCommission(cfg.DefaultCommissionPercent).
-		WithBcryptCost(cfg.JWT.BcryptCost)
+		WithBcryptCost(cfg.JWT.BcryptCost).
+		WithPickupProvider(courierProvider)
 
 	invRepo := inventory.NewRepository(pool)
 
@@ -373,6 +375,7 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 		a.Logger, devCredLogger,
 	)
 	staff.NewHandler(staffService).RegisterAdmin(admin)
+	platformsettings.NewHandler(pool).RegisterAdmin(admin)
 	sellers.NewHandler(sellerService).RegisterAdmin(admin)
 	catalog.NewHandler(catalogService, sellerRepo).RegisterAdmin(admin, tokenManager)
 	orders.NewHandler(orderService, sellerRepo).RegisterAdmin(admin)

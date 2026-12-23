@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zolido/backend/internal/httpx"
 )
 
 // ErrNotFound is returned when a user/record does not exist.
@@ -75,14 +76,34 @@ func (r *Repository) EmailExists(ctx context.Context, accountType, email string)
 
 // FindUserByPhone returns a user scoped to a portal by phone number.
 func (r *Repository) FindUserByPhone(ctx context.Context, accountType, phone string) (*UserRecord, error) {
-	row := r.pool.QueryRow(ctx, `
-		SELECT id, account_type, coalesce(email,''), coalesce(phone,''), password_hash, full_name, status, block_reason
-		FROM users
-		WHERE account_type = $1 AND phone = $2
-		ORDER BY created_at
-		LIMIT 1`,
-		accountType, phone)
-	return scanUser(row)
+	rows, err := r.pool.Query(ctx, `
+        SELECT id, account_type, coalesce(email,''), coalesce(phone,''), password_hash, full_name, status, block_reason
+        FROM users
+        WHERE account_type = $1
+          AND regexp_replace(coalesce(phone,''), '[^0-9]', '', 'g') IN ($2, '91' || $2)
+        ORDER BY created_at`, accountType, phone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var found *UserRecord
+	for rows.Next() {
+		u, scanErr := scanUser(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		if found != nil {
+			return nil, httpx.Conflict("duplicate_phone_identity", "Multiple customer accounts exist for this mobile number. Account recovery is required.")
+		}
+		found = u
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if found == nil {
+		return nil, ErrNotFound
+	}
+	return found, nil
 }
 
 // MarkPhoneVerified flags a user's phone as verified.

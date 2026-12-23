@@ -24,6 +24,7 @@ type Invoice struct {
 	Discount    string
 	Tax         string
 	Shipping    string
+	PlatformFee string
 	Total       string
 	PaymentInfo string // e.g. "Cash on Delivery" | "Paid online"
 }
@@ -120,6 +121,9 @@ func GenerateInvoice(in Invoice) []byte {
 	}
 	totalRow("Tax", in.Tax, false)
 	totalRow("Shipping", in.Shipping, false)
+	if in.PlatformFee != "" && in.PlatformFee != "Rs 0" {
+		totalRow("Platform fee", in.PlatformFee, false)
+	}
 	y -= 2
 	hline(360, y+8, right)
 	totalRow("Grand Total", in.Total, true)

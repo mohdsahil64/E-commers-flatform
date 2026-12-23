@@ -23,7 +23,7 @@ func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: po
 func (r *Repository) Pool() *pgxpool.Pool { return r.pool }
 
 const orderCols = `id, order_number, customer_id, status, payment_method, payment_status,
-	currency, items_subtotal, discount_total, tax_total, shipping_total, grand_total,
+	currency, items_subtotal, discount_total, tax_total, shipping_total, platform_fee_total, grand_total,
 	ship_contact_name, ship_contact_phone, ship_line1, ship_line2, ship_city, ship_state,
 	ship_pincode, ship_country, placed_at, created_at`
 
@@ -31,7 +31,7 @@ func scanOrder(row pgx.Row) (*Order, error) {
 	var o Order
 	err := row.Scan(&o.ID, &o.OrderNumber, &o.CustomerID, &o.Status, &o.PaymentMethod,
 		&o.PaymentStatus, &o.Currency, &o.ItemsSubtotal, &o.DiscountTotal, &o.TaxTotal,
-		&o.ShippingTotal, &o.GrandTotal, &o.ShipName, &o.ShipPhone, &o.ShipLine1,
+		&o.ShippingTotal, &o.PlatformFeeTotal, &o.GrandTotal, &o.ShipName, &o.ShipPhone, &o.ShipLine1,
 		&o.ShipLine2, &o.ShipCity, &o.ShipState, &o.ShipPincode, &o.ShipCountry,
 		&o.PlacedAt, &o.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -418,7 +418,7 @@ func collectOrders(rows pgx.Rows, total int64) ([]Order, int64, error) {
 func prefixCols(p string) string {
 	cols := []string{"id", "order_number", "customer_id", "status", "payment_method",
 		"payment_status", "currency", "items_subtotal", "discount_total", "tax_total",
-		"shipping_total", "grand_total", "ship_contact_name", "ship_contact_phone",
+		"shipping_total", "platform_fee_total", "grand_total", "ship_contact_name", "ship_contact_phone",
 		"ship_line1", "ship_line2", "ship_city", "ship_state", "ship_pincode",
 		"ship_country", "placed_at", "created_at"}
 	out := ""

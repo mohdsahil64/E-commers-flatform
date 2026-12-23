@@ -14,7 +14,7 @@ import (
 
 // Handler exposes catalog endpoints across the three portals.
 type Handler struct {
-	svc         *Service
+	svc          *Service
 	sellerLookup *sellers.Repository // to resolve seller_id from user_id
 }
 
@@ -105,16 +105,27 @@ func (h *Handler) search(c *fiber.Ctx) error {
 	if size <= 0 || size > 100 {
 		size = 24
 	}
-	inStock := c.Query("in_stock")
+	var inStockFilter *bool
+	if raw := strings.TrimSpace(c.Query("in_stock")); raw != "" {
+		switch strings.ToLower(raw) {
+		case "true", "1":
+			v := true
+			inStockFilter = &v
+		case "false", "0":
+			v := false
+			inStockFilter = &v
+		}
+	}
 	f := ListingFilter{
 		Search:       c.Query("q"),
 		GenderCode:   c.Query("gender"),
-		CategorySlug: c.Query("category"),
+		CategorySlug: strings.TrimSpace(c.Query("category")),
+		CategoryID:   strings.TrimSpace(c.Query("category_id")),
 		BrandSlug:    c.Query("brand"),
 		SellerSlug:   c.Query("seller"),
 		Season:       c.Query("season"),
 		Sort:         c.Query("sort"),
-		InStock:      inStock == "true" || inStock == "1",
+		InStock:      inStockFilter,
 		Limit:        size,
 		Offset:       (page - 1) * size,
 	}
@@ -207,7 +218,7 @@ func (h *Handler) sellerCreateProduct(c *fiber.Ctx) error {
 	id, err := h.svc.CreateProduct(c.Context(), CreateProductRequest{
 		SellerID: sellerID, Title: body.Title, Description: body.Description,
 		BrandID: body.BrandID, BrandName: body.BrandName, GenderID: body.GenderID, CategoryID: body.CategoryID,
-		CategorySlug: body.CategorySlug,
+		CategorySlug:  body.CategorySlug,
 		SubcategoryID: body.SubcategoryID, HSNCode: body.HSNCode, TaxPercent: body.TaxPercent,
 		Season: body.Season, SKU: body.SKU, MRP: body.MRP, SellingPrice: body.SellingPrice,
 		Discount: body.Discount, InitialStock: body.InitialStock, VariantCode: body.VariantCode,
@@ -293,7 +304,7 @@ func (h *Handler) sellerUpdateProduct(c *fiber.Ctx) error {
 		Title: body.Title, Description: body.Description, BrandID: body.BrandID, BrandName: body.BrandName,
 		GenderID: body.GenderID, CategoryID: body.CategoryID, CategorySlug: body.CategorySlug,
 		Season: body.Season,
-		MRP: body.MRP, SellingPrice: body.SellingPrice, Discount: body.Discount,
+		MRP:    body.MRP, SellingPrice: body.SellingPrice, Discount: body.Discount,
 		Stock: body.Stock,
 	}
 	// Only replace images when the client explicitly sends the field.

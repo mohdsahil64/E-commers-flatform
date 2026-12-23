@@ -1,6 +1,8 @@
 package cart
 
 import (
+	"math"
+
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/zolido/backend/internal/auth"
@@ -27,16 +29,29 @@ func (h *Handler) Register(r fiber.Router) {
 	r.Delete("/wishlist/items/:productId", h.removeWishlist)
 }
 
+func roundMoney(v float64) float64 { return math.Round(v*100) / 100 }
+
 func (h *Handler) list(c *fiber.Ctx) error {
 	items, err := h.repo.List(c.Context(), auth.From(c).UserID)
 	if err != nil {
 		return err
 	}
-	var total float64
+	policy, err := h.repo.StorePolicy(c.Context())
+	if err != nil {
+		return err
+	}
+	var total, mrpTotal, discountTotal float64
 	for _, it := range items {
 		total += it.LineTotal
+		mrpTotal += it.MRP * float64(it.Quantity)
+		discountTotal += it.LineDiscount
 	}
-	return httpx.OK(c, fiber.Map{"items": items, "subtotal": total, "count": len(items)})
+	total, mrpTotal, discountTotal = roundMoney(total), roundMoney(mrpTotal), roundMoney(discountTotal)
+	platformFee := 0.0
+	if value, ok := policy["platform_fee_amount"].(float64); ok {
+		platformFee = value
+	}
+	return httpx.OK(c, fiber.Map{"items": items, "subtotal": total, "mrp_subtotal": mrpTotal, "product_discount_total": discountTotal, "delivery_total": 0, "platform_fee": platformFee, "grand_total": total + platformFee, "currency": "INR", "count": len(items), "store_policy": policy})
 }
 
 type addBody struct {

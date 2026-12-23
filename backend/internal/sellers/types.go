@@ -7,52 +7,52 @@ import "time"
 
 // Seller is the seller store/account record.
 type Seller struct {
-	ID                string    `json:"id"`
-	UserID            string    `json:"user_id"`
-	StoreName         string    `json:"store_name"`
-	StoreSlug         string    `json:"store_slug"`
-	StoreDescription  string    `json:"store_description"`
+	ID               string `json:"id"`
+	UserID           string `json:"user_id"`
+	StoreName        string `json:"store_name"`
+	StoreSlug        string `json:"store_slug"`
+	StoreDescription string `json:"store_description"`
 	// StoreLogoKey is the storage key for the seller's uploaded store logo
 	// (empty when none). Frontends resolve it to a URL via resolveMediaUrl.
-	StoreLogoKey      string    `json:"store_logo_key"`
-	Status            string    `json:"status"`
-	LegalBusinessName string    `json:"legal_business_name"`
-	BusinessType      string    `json:"business_type"`
-	OwnerName         string    `json:"owner_name"`
-	ContactEmail      string    `json:"contact_email"`
-	ContactPhone      string    `json:"contact_phone"`
-	GSTNumber         string    `json:"gst_number"`
-	PANNumber         string    `json:"pan_number"`
-	CommissionPercent *float64  `json:"commission_percent"`
-	RatingAvg         float64   `json:"rating_avg"`
-	RatingCount       int       `json:"rating_count"`
-	RejectionReason   string    `json:"rejection_reason"`
-	SuspendedReason   string    `json:"suspended_reason"`
-	ResubmitCount     int       `json:"resubmit_count"`
-	OnboardingDone    bool      `json:"onboarding_completed"`
-	ContractSigned    bool      `json:"contract_signed"`
-	ContractCommission *float64 `json:"contract_commission"`
-	NotifyOrderEmails      bool `json:"notify_order_emails"`
-	NotifyReturnEmails     bool `json:"notify_return_emails"`
-	NotifySettlementEmails bool `json:"notify_settlement_emails"`
-	NotifyLowStock         bool `json:"notify_low_stock"`
-	NotifyMarketing        bool `json:"notify_marketing"`
+	StoreLogoKey           string   `json:"store_logo_key"`
+	Status                 string   `json:"status"`
+	LegalBusinessName      string   `json:"legal_business_name"`
+	BusinessType           string   `json:"business_type"`
+	OwnerName              string   `json:"owner_name"`
+	ContactEmail           string   `json:"contact_email"`
+	ContactPhone           string   `json:"contact_phone"`
+	GSTNumber              string   `json:"gst_number"`
+	PANNumber              string   `json:"pan_number"`
+	CommissionPercent      *float64 `json:"commission_percent"`
+	RatingAvg              float64  `json:"rating_avg"`
+	RatingCount            int      `json:"rating_count"`
+	RejectionReason        string   `json:"rejection_reason"`
+	SuspendedReason        string   `json:"suspended_reason"`
+	ResubmitCount          int      `json:"resubmit_count"`
+	OnboardingDone         bool     `json:"onboarding_completed"`
+	ContractSigned         bool     `json:"contract_signed"`
+	ContractCommission     *float64 `json:"contract_commission"`
+	NotifyOrderEmails      bool     `json:"notify_order_emails"`
+	NotifyReturnEmails     bool     `json:"notify_return_emails"`
+	NotifySettlementEmails bool     `json:"notify_settlement_emails"`
+	NotifyLowStock         bool     `json:"notify_low_stock"`
+	NotifyMarketing        bool     `json:"notify_marketing"`
 	// CODEnabled controls whether Cash on Delivery is offered on this
 	// seller's products. When false, COD is disabled at checkout for every
 	// item from this seller.
-	CODEnabled        bool      `json:"cod_enabled"`
-	CreatedAt         time.Time `json:"created_at"`
+	CODEnabled bool      `json:"cod_enabled"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // ProfileUpdate carries the fields a seller may edit about their own store.
 type ProfileUpdate struct {
-	StoreName        string `json:"store_name"`
-	StoreDescription string `json:"store_description"`
-	NotifyOrderEmails      bool `json:"notify_order_emails"`
-	NotifyReturnEmails     bool `json:"notify_return_emails"`
-	NotifySettlementEmails bool `json:"notify_settlement_emails"`
-	NotifyLowStock         bool `json:"notify_low_stock"`
-	NotifyMarketing        bool `json:"notify_marketing"`
+	StoreName              string `json:"store_name"`
+	StoreDescription       string `json:"store_description"`
+	NotifyOrderEmails      bool   `json:"notify_order_emails"`
+	NotifyReturnEmails     bool   `json:"notify_return_emails"`
+	NotifySettlementEmails bool   `json:"notify_settlement_emails"`
+	NotifyLowStock         bool   `json:"notify_low_stock"`
+	NotifyMarketing        bool   `json:"notify_marketing"`
 	// CODEnabled is the resolved value written to the DB.
 	CODEnabled bool `json:"cod_enabled"`
 	// CODEnabledPtr carries the client's intent: nil means "leave unchanged",
@@ -92,15 +92,16 @@ type BankAccount struct {
 
 // PickupAddress is a seller's order pickup / store location.
 type PickupAddress struct {
-	Label        string `json:"label"`
-	ContactName  string `json:"contact_name"`
-	ContactPhone string `json:"contact_phone"`
-	Line1        string `json:"line1"`
-	Line2        string `json:"line2"`
-	City         string `json:"city"`
-	State        string `json:"state"`
-	Pincode      string `json:"pincode"`
-	Country      string `json:"country"`
+	Label            string `json:"label"`
+	ContactName      string `json:"contact_name"`
+	ContactPhone     string `json:"contact_phone"`
+	Line1            string `json:"line1"`
+	Line2            string `json:"line2"`
+	City             string `json:"city"`
+	State            string `json:"state"`
+	Pincode          string `json:"pincode"`
+	Country          string `json:"country"`
+	ProviderNickname string `json:"-"`
 }
 
 // OnboardingBundle is everything the seller-web needs to render onboarding

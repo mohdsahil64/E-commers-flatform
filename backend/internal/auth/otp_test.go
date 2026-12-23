@@ -51,9 +51,9 @@ func TestOTPStoreRejectsDevCodeByDefault(t *testing.T) {
 
 func TestNormalizePhone(t *testing.T) {
 	cases := map[string]string{
-		"+91 98765-43210":  "+919876543210",
-		"(987) 654 3210":   "9876543210",
-		"98765 43210":      "9876543210",
+		"+91 98765-43210": "+919876543210",
+		"(987) 654 3210":  "9876543210",
+		"98765 43210":     "9876543210",
 	}
 	for in, want := range cases {
 		if got := normalizePhone(in); got != want {
@@ -73,6 +73,26 @@ func TestValidPhone(t *testing.T) {
 	for _, p := range invalid {
 		if validPhone(p) {
 			t.Errorf("expected %q to be invalid", p)
+		}
+	}
+}
+
+func TestNormalizeCustomerPhone(t *testing.T) {
+	cases := map[string]string{
+		"9896963414":      "9896963414",
+		"+91 98969 63414": "9896963414",
+		"919896963414":    "9896963414",
+		"91 9896963414":   "9896963414",
+		"9191234567":      "9191234567",
+	}
+	for in, want := range cases {
+		if got := normalizeCustomerPhone(in); got != want {
+			t.Errorf("normalizeCustomerPhone(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, invalid := range []string{"989696341", "98969634145", "5198963414", "+91989696341499"} {
+		if validIndianMobile(normalizeCustomerPhone(invalid)) {
+			t.Errorf("expected %q to be invalid", invalid)
 		}
 	}
 }

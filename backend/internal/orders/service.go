@@ -189,20 +189,17 @@ func (s *Service) Checkout(ctx context.Context, in CheckoutInput) (*Order, error
 		if err != nil {
 			return err
 		}
+		var platformFee float64
+		if err := tx.QueryRow(ctx, "SELECT COALESCE((value->>'platform_fee_amount')::numeric, 0)::float8 FROM app_settings WHERE key = 'storefront_policy'").Scan(&platformFee); err != nil {
+			return err
+		}
 		var orderID string
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO orders (order_number, customer_id, status, payment_method, payment_status,
-				ship_contact_name, ship_contact_phone, ship_line1, ship_line2, ship_city,
-				ship_state, ship_pincode, ship_country, placed_at)
-			VALUES ($1,$2,'pending_payment',$3,'pending',$4,$5,$6,$7,$8,$9,$10,$11, now())
-			RETURNING id`,
-			orderNumber, customerID, in.PaymentMethod,
-			addr.name, addr.phone, addr.line1, addr.line2, addr.city, addr.state, addr.pincode, addr.country,
-		).Scan(&orderID); err != nil {
+		if err := tx.QueryRow(ctx, "INSERT INTO orders (order_number, customer_id, status, payment_method, payment_status, ship_contact_name, ship_contact_phone, ship_line1, ship_line2, ship_city, ship_state, ship_pincode, ship_country, platform_fee_total, placed_at) VALUES ($1,$2,'pending_payment',$3,'pending',$4,$5,$6,$7,$8,$9,$10,$11,$12,now()) RETURNING id", orderNumber, customerID, in.PaymentMethod, addr.name, addr.phone, addr.line1, addr.line2, addr.city, addr.state, addr.pincode, addr.country, platformFee).Scan(&orderID); err != nil {
 			return err
 		}
 
 		var itemsSubtotal, taxTotal, shippingTotal, grandTotal float64
+		grandTotal = platformFee
 		for _, l := range lines {
 			// Reserve stock atomically — fails the tx if insufficient.
 			if err := s.inv.ReserveTx(ctx, tx, l.listingID, l.qty); err != nil {
@@ -265,12 +262,7 @@ func (s *Service) Checkout(ctx context.Context, in CheckoutInput) (*Order, error
 		}
 
 		// Finalize totals.
-		if _, err := tx.Exec(ctx, `
-			UPDATE orders SET items_subtotal=$2, discount_total=$3, tax_total=$4, shipping_total=$5,
-				grand_total=$6, coupon_code=NULLIF($7,'')
-			WHERE id=$1`,
-			orderID, round2(itemsSubtotal), round2(discountTotal), round2(taxTotal),
-			round2(shippingTotal), round2(grandTotal), appliedCode); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE orders SET items_subtotal=$2, discount_total=$3, tax_total=$4, shipping_total=$5, platform_fee_total=$6, grand_total=$7, coupon_code=NULLIF($8,'') WHERE id=$1", orderID, round2(itemsSubtotal), round2(discountTotal), round2(taxTotal), round2(shippingTotal), round2(platformFee), round2(grandTotal), appliedCode); err != nil {
 			return err
 		}
 

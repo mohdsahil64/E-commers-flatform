@@ -27,15 +27,16 @@ func NewHandler(svc *Service, sellerLookup *sellers.Repository) *Handler {
 // RegisterSeller mounts seller shipping routes.
 func (h *Handler) RegisterSeller(r fiber.Router) {
 	r.Get("/shipments", h.list)
-	r.Get("/shipments/ready", h.ready) // packed orders still waiting for a shipment (before :id)
-	r.Post("/orders/:orderId/ship", h.createShipment)   // courier: create shipment + book pickup
-	r.Post("/orders/:orderId/self-ship", h.selfShip)    // seller delivers themselves
+	r.Post("/shipments/reconcile", h.reconcileSeller)
+	r.Get("/shipments/ready", h.ready)                // packed orders still waiting for a shipment (before :id)
+	r.Post("/orders/:orderId/ship", h.createShipment) // courier: create shipment + book pickup
+	r.Post("/orders/:orderId/self-ship", h.selfShip)  // seller delivers themselves
 	r.Get("/shipments/:id", h.sellerDetail)
 	r.Post("/shipments/:id/mark-shipped", h.markShipped)
 	r.Post("/shipments/:id/mark-delivered", h.markDelivered)
 	r.Post("/shipments/:id/cancel", h.cancel)
 	r.Post("/shipments/:id/refresh", h.sellerRefresh)
-	r.Get("/shipments/:id/label", h.label)              // self-ship label PDF
+	r.Get("/shipments/:id/label", h.label) // self-ship label PDF
 	r.Get("/shipments/:id/track", h.track)
 }
 
@@ -47,6 +48,7 @@ func (h *Handler) RegisterAdmin(r fiber.Router) {
 	manage := auth.RequirePermission(auth.PermOrderManage)
 	r.Get("/shipments", view, h.adminList)
 	r.Get("/shipments/summary", view, h.adminSummary) // before :id
+	r.Post("/shipments/reconcile", manage, h.reconcileExisting)
 	r.Get("/shipments/:id", view, h.adminDetail)
 	r.Post("/shipments/:id/refresh", manage, h.adminRefresh)
 }
@@ -58,7 +60,7 @@ func (h *Handler) RegisterCustomer(r fiber.Router) {
 
 // RegisterPublic mounts the unauthenticated courier webhook.
 func (h *Handler) RegisterPublic(r fiber.Router, webhookToken string) {
-	h.webhookToken = webhookToken
+	h.webhookToken = strings.TrimSpace(webhookToken)
 	r.Post("/shipping/webhook", h.webhook)
 }
 
@@ -152,6 +154,23 @@ func (h *Handler) adminList(c *fiber.Ctx) error {
 	})
 }
 
+func (h *Handler) reconcileExisting(c *fiber.Ctx) error {
+	var in struct {
+		OrderID            string `json:"order_id"`
+		ProviderShipmentID string `json:"provider_shipment_id"`
+		AWB                string `json:"awb_number"`
+		Courier            string `json:"courier_name"`
+	}
+	if err := c.BodyParser(&in); err != nil {
+		return httpx.BadRequest("invalid_body", "Invalid reconcile payload")
+	}
+	sh, err := h.svc.ReconcileExisting(c.Context(), in.OrderID, "", in.ProviderShipmentID, in.AWB, in.Courier)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, sh)
+}
+
 func (h *Handler) adminSummary(c *fiber.Ctx) error {
 	sm, err := h.svc.SummaryAdmin(c.Context())
 	if err != nil {
@@ -184,6 +203,27 @@ func atoiDefault(v string, def int) int {
 		return n
 	}
 	return def
+}
+
+func (h *Handler) reconcileSeller(c *fiber.Ctx) error {
+	sellerID, err := h.sellerID(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		OrderID            string `json:"order_id"`
+		ProviderShipmentID string `json:"provider_shipment_id"`
+		AWB                string `json:"awb_number"`
+		Courier            string `json:"courier_name"`
+	}
+	if err := c.BodyParser(&in); err != nil {
+		return httpx.BadRequest("invalid_body", "Invalid reconcile payload")
+	}
+	sh, err := h.svc.ReconcileExisting(c.Context(), in.OrderID, sellerID, in.ProviderShipmentID, in.AWB, in.Courier)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, sh)
 }
 
 func (h *Handler) createShipment(c *fiber.Ctx) error {
@@ -278,9 +318,9 @@ func (h *Handler) webhook(c *fiber.Ctx) error {
 	if h.webhookToken == "" {
 		return httpx.Unauthorized("webhook_unconfigured", "Shipping webhook is not configured")
 	}
-	token := c.Get("x-api-key")
+	token := strings.TrimSpace(c.Get("x-api-key"))
 	if token == "" {
-		token = c.Get("X-Webhook-Token")
+		token = strings.TrimSpace(c.Get("X-Webhook-Token"))
 	}
 	if token != h.webhookToken {
 		return httpx.Unauthorized("invalid_webhook", "Invalid webhook token")

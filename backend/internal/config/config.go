@@ -84,11 +84,14 @@ type JWTConfig struct {
 // Provider ("local" or "cloudinary").
 //
 // local:      files are written under LocalRoot and served by the API's /media
-//             static route. PublicBaseURL is the URL prefix the frontends use.
+//
+//	static route. PublicBaseURL is the URL prefix the frontends use.
+//
 // cloudinary: files are uploaded to Cloudinary; objects are delivered straight
-//             from Cloudinary's global CDN (fast loads). The stored object key
-//             is reused verbatim as the Cloudinary public_id, so existing DB
-//             image keys keep resolving after the one-time migration.
+//
+//	from Cloudinary's global CDN (fast loads). The stored object key
+//	is reused verbatim as the Cloudinary public_id, so existing DB
+//	image keys keep resolving after the one-time migration.
 type StorageConfig struct {
 	Provider      string // "local" (default) | "cloudinary"
 	LocalRoot     string
@@ -154,14 +157,14 @@ type SentryConfig struct {
 // Environment-aware loading, so the SAME checkout runs correctly on a laptop
 // and on the server with no manual edits:
 //
-//   1. Real OS environment variables always win (nothing below overrides them).
-//   2. APP_ENV decides which override file is layered on top of the base .env:
-//        - APP_ENV=production            -> .env.production
-//        - APP_ENV=development (default) -> .env.local  (then .env.development)
-//      These override files hold machine-specific values (DB URL, secrets,
-//      domain, provider keys). The override is loaded BEFORE the base .env so,
-//      with godotenv's "first-writer-wins" semantics, its values take priority.
-//   3. .env is the shared base (committed-safe defaults / common settings).
+//  1. Real OS environment variables always win (nothing below overrides them).
+//  2. APP_ENV decides which override file is layered on top of the base .env:
+//     - APP_ENV=production            -> .env.production
+//     - APP_ENV=development (default) -> .env.local  (then .env.development)
+//     These override files hold machine-specific values (DB URL, secrets,
+//     domain, provider keys). The override is loaded BEFORE the base .env so,
+//     with godotenv's "first-writer-wins" semantics, its values take priority.
+//  3. .env is the shared base (committed-safe defaults / common settings).
 //
 // So on your Mac you keep a `.env.local`; on the VPS you keep a
 // `.env.production`; both can share a plain `.env`. Whichever machine you run
@@ -205,7 +208,7 @@ func Load() (*Config, error) {
 			APIKey:       getEnv("SHIPPING_API_KEY", ""),
 			APISecret:    getEnv("SHIPPING_API_SECRET", ""),
 			BaseURL:      getEnv("SHIPPING_BASE_URL", ""),
-			WebhookToken: getEnv("SHIPPING_WEBHOOK_TOKEN", ""),
+			WebhookToken: strings.TrimSpace(getEnv("SHIPPING_WEBHOOK_TOKEN", "")),
 		},
 		Email: EmailConfig{
 			Provider: getEnv("EMAIL_PROVIDER", "log"),

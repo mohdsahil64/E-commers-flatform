@@ -22,40 +22,41 @@ func NewStorefrontRepository(pool *pgxpool.Pool) *StorefrontRepository {
 
 // ListingFilter captures the storefront query parameters.
 type ListingFilter struct {
-	Search       string
-	GenderCode   string
-	CategorySlug string
-	BrandSlug    string
-	SellerSlug   string
+	Search         string
+	GenderCode     string
+	CategorySlug   string
+	CategoryID     string
+	BrandSlug      string
+	SellerSlug     string
 	CollectionSlug string
-	MinPrice     *float64
-	MaxPrice     *float64
-	InStock      bool
-	Season       string // '' | summer | winter (all == no filter)
-	Sort         string // relevance | price_asc | price_desc | newest | rating | popularity
-	Limit        int
-	Offset       int
+	MinPrice       *float64
+	MaxPrice       *float64
+	InStock        *bool
+	Season         string // '' | summer | winter (all == no filter)
+	Sort           string // relevance | price_asc | price_desc | newest | rating | popularity
+	Limit          int
+	Offset         int
 }
 
 // ListingCard is a lightweight product card for grids/listings. It carries the
 // cheapest active seller listing so price/seller are always present.
 type ListingCard struct {
-	ProductID    string  `json:"product_id"`
-	Title        string  `json:"title"`
-	Slug         string  `json:"slug"`
-	BrandName    string  `json:"brand_name"`
-	PrimaryImage string  `json:"primary_image"`
-	MinPrice     float64 `json:"min_price"`
-	MRP          float64 `json:"mrp"`
-	RatingAvg    float64 `json:"rating_avg"`
-	RatingCount  int     `json:"rating_count"`
-	SellerID     string  `json:"seller_id"`
-	SellerName   string  `json:"seller_name"`
-	SellerSlug   string  `json:"seller_slug"`
-	SellerLogoKey string `json:"seller_logo_key"`
-	RankScore    float64 `json:"rank_score"`
-	AvailableQty int     `json:"available_quantity"`
-	InStock      bool    `json:"in_stock"`
+	ProductID     string  `json:"product_id"`
+	Title         string  `json:"title"`
+	Slug          string  `json:"slug"`
+	BrandName     string  `json:"brand_name"`
+	PrimaryImage  string  `json:"primary_image"`
+	MinPrice      float64 `json:"min_price"`
+	MRP           float64 `json:"mrp"`
+	RatingAvg     float64 `json:"rating_avg"`
+	RatingCount   int     `json:"rating_count"`
+	SellerID      string  `json:"seller_id"`
+	SellerName    string  `json:"seller_name"`
+	SellerSlug    string  `json:"seller_slug"`
+	SellerLogoKey string  `json:"seller_logo_key"`
+	RankScore     float64 `json:"rank_score"`
+	AvailableQty  int     `json:"available_quantity"`
+	InStock       bool    `json:"in_stock"`
 }
 
 // Search returns product cards matching the filter, plus the total count.
@@ -83,12 +84,18 @@ func (r *StorefrontRepository) Search(ctx context.Context, f ListingFilter) ([]L
 	if f.GenderCode != "" {
 		add("p.gender_id = (SELECT id FROM genders WHERE code = $%d)", f.GenderCode)
 	}
-	if f.CategorySlug != "" {
-		args = append(args, f.CategorySlug)
+	if category := strings.TrimSpace(f.CategorySlug); category != "" {
+		args = append(args, category)
 		idx := len(args)
-		// Match either the top category or the subcategory by slug.
+		// Accept either category UUID or slug, at parent or subcategory level.
 		conds = append(conds, fmt.Sprintf(
-			"(p.category_id IN (SELECT id FROM categories WHERE slug = $%d) OR p.subcategory_id IN (SELECT id FROM categories WHERE slug = $%d))", idx, idx))
+			"(p.category_id::text = $%d OR p.subcategory_id::text = $%d OR p.category_id IN (SELECT id FROM categories WHERE slug = $%d OR lower(name) = lower($%d)) OR p.subcategory_id IN (SELECT id FROM categories WHERE slug = $%d OR lower(name) = lower($%d)))", idx, idx, idx, idx, idx, idx))
+	}
+	if categoryID := strings.TrimSpace(f.CategoryID); categoryID != "" {
+		args = append(args, categoryID)
+		idx := len(args)
+		conds = append(conds, fmt.Sprintf(
+			"(p.category_id::text = $%d OR p.subcategory_id::text = $%d OR p.category_id IN (SELECT id FROM categories WHERE slug = $%d OR lower(name) = lower($%d)) OR p.subcategory_id IN (SELECT id FROM categories WHERE slug = $%d OR lower(name) = lower($%d)))", idx, idx, idx, idx, idx, idx))
 	}
 	if f.BrandSlug != "" {
 		add("p.brand_id = (SELECT id FROM brands WHERE slug = $%d)", f.BrandSlug)
@@ -102,8 +109,12 @@ func (r *StorefrontRepository) Search(ctx context.Context, f ListingFilter) ([]L
 	if f.MaxPrice != nil {
 		add("sl.selling_price <= $%d", *f.MaxPrice)
 	}
-	if f.InStock {
-		conds = append(conds, "COALESCE(inv.available_quantity,0) > 0")
+	if f.InStock != nil {
+		if *f.InStock {
+			conds = append(conds, "COALESCE(inv.available_quantity,0) > 0")
+		} else {
+			conds = append(conds, "COALESCE(inv.available_quantity,0) <= 0")
+		}
 	}
 	if f.Season != "" && f.Season != "all" {
 		// Match the requested season OR season-agnostic ('all') products.
