@@ -54,6 +54,7 @@ type ListingCard struct {
 	SellerName    string  `json:"seller_name"`
 	SellerSlug    string  `json:"seller_slug"`
 	SellerLogoKey string  `json:"seller_logo_key"`
+	Gender        string  `json:"gender"`
 	RankScore     float64 `json:"rank_score"`
 	AvailableQty  int     `json:"available_quantity"`
 	InStock       bool    `json:"in_stock"`
@@ -75,11 +76,35 @@ func (r *StorefrontRepository) Search(ctx context.Context, f ListingFilter) ([]L
 	}
 
 	if s := strings.TrimSpace(f.Search); s != "" {
-		// Combine full-text and trigram similarity for fuzzy matching.
+		// Search product text as well as the catalogue dimensions customers
+		// naturally type (gender, category, brand and seller). Gender matching
+		// is exact so "men" never accidentally matches "women".
 		args = append(args, s)
 		idx := len(args)
-		conds = append(conds, fmt.Sprintf(
-			"(p.search_tsv @@ plainto_tsquery('simple', $%d) OR p.title %% $%d)", idx, idx))
+		conds = append(conds, fmt.Sprintf(`(
+			p.search_tsv @@ plainto_tsquery('simple', $%[1]d)
+			OR p.title %% $%[1]d
+			OR EXISTS (
+				SELECT 1 FROM genders g
+				WHERE g.id = p.gender_id
+				  AND (lower(g.code) = lower($%[1]d) OR lower(g.name) = lower($%[1]d)
+				       OR (lower($%[1]d) = 'kids' AND lower(g.code) IN ('boys','girls')))
+			)
+			OR EXISTS (
+				SELECT 1 FROM categories c
+				WHERE c.id IN (p.category_id, p.subcategory_id)
+				  AND (lower(c.name) = lower($%[1]d) OR lower(c.slug) = lower($%[1]d)
+				       OR c.name ILIKE '%%' || $%[1]d || '%%')
+			)
+			OR EXISTS (
+				SELECT 1 FROM brands b
+				WHERE b.id = p.brand_id
+				  AND (lower(b.name) = lower($%[1]d) OR lower(b.slug) = lower($%[1]d)
+				       OR b.name ILIKE '%%' || $%[1]d || '%%')
+			)
+			OR s.store_name ILIKE '%%' || $%[1]d || '%%'
+			OR s.store_slug ILIKE '%%' || $%[1]d || '%%'
+		)`, idx))
 	}
 	if f.GenderCode != "" {
 		add("p.gender_id = (SELECT id FROM genders WHERE code = $%d)", f.GenderCode)
@@ -170,6 +195,7 @@ func (r *StorefrontRepository) Search(ctx context.Context, f ListingFilter) ([]L
 	       sl.selling_price AS min_price, sl.mrp,
 	       p.rating_avg, p.rating_count,
 	       s.id, s.store_name, s.store_slug, coalesce(s.store_logo_key,''),
+	       coalesce((SELECT g.code FROM genders g WHERE g.id = p.gender_id), ''),
 	       coalesce(rk.score,0) AS rank_score,
 	       COALESCE(inv.available_quantity,0) AS available_qty ` + base +
 		fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", orderBy, len(args)-1, len(args))
@@ -184,7 +210,8 @@ func (r *StorefrontRepository) Search(ctx context.Context, f ListingFilter) ([]L
 		var c ListingCard
 		if err := rows.Scan(&c.ProductID, &c.Title, &c.Slug, &c.BrandName, &c.PrimaryImage,
 			&c.MinPrice, &c.MRP, &c.RatingAvg, &c.RatingCount,
-			&c.SellerID, &c.SellerName, &c.SellerSlug, &c.SellerLogoKey, &c.RankScore, &c.AvailableQty); err != nil {
+			&c.SellerID, &c.SellerName, &c.SellerSlug, &c.SellerLogoKey, &c.Gender,
+			&c.RankScore, &c.AvailableQty); err != nil {
 			return nil, 0, err
 		}
 		c.InStock = c.AvailableQty > 0
