@@ -38,6 +38,7 @@ func (h *Handler) RegisterSeller(r fiber.Router) {
 	r.Post("/shipments/:id/refresh", h.sellerRefresh)
 	r.Get("/shipments/:id/label", h.label) // self-ship label PDF
 	r.Get("/shipments/:id/courier-label", h.courierLabel)
+	r.Get("/shipments/:id/label/pdf", h.labelPDF) // courier label streamed for in-browser printing
 	r.Get("/shipments/:id/track", h.track)
 }
 

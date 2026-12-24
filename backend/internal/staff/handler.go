@@ -26,11 +26,12 @@ func (h *Handler) RegisterAdmin(r fiber.Router) {
 	mailLimit := limiter.New(limiter.Config{
 		Max:        15,
 		Expiration: 10 * time.Minute,
+		Storage:    httpx.LimiterStorage(),
 		KeyGenerator: func(c *fiber.Ctx) string {
 			if p := auth.From(c); p != nil {
 				return "staff-mail:" + p.UserID
 			}
-			return "staff-mail:" + c.IP()
+			return "staff-mail:" + httpx.ClientIP(c)
 		},
 		LimitReached: func(c *fiber.Ctx) error {
 			return httpx.Fail(c, fiber.StatusTooManyRequests, "rate_limited",

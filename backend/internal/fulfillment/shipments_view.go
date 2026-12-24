@@ -52,8 +52,6 @@ const attentionSQL = `(
 	s.status IN ('failed','rto')
 	OR (s.status IN ('created','label_generated','pickup_scheduled') AND s.ship_type = 'courier'
 	    AND s.created_at < now() - interval '2 days')
-	OR (s.status IN ('created','label_generated','pickup_scheduled') AND s.ship_type = 'self'
-	    AND s.created_at < now() - interval '3 days')
 	OR (s.status IN ('picked_up','in_transit','out_for_delivery')
 	    AND coalesce(s.shipped_at, s.created_at) < now() - interval '10 days')
 )`
@@ -69,10 +67,7 @@ func attentionReason(status, shipType string, createdAt time.Time, shippedAt *ti
 		return "Delivery failed"
 	case "created", "label_generated", "pickup_scheduled":
 		d := daysSince(createdAt, now)
-		if shipType == "self" && d >= 3 {
-			return fmt.Sprintf("Not dispatched for %d days", d)
-		}
-		if shipType != "self" && d >= 2 {
+		if d >= 2 {
 			return fmt.Sprintf("Waiting for courier pickup for %d days", d)
 		}
 	case "picked_up", "in_transit", "out_for_delivery":

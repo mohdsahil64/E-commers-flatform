@@ -60,6 +60,11 @@ const bottomNav = [
   { label: 'Settings',      to: '/settings', icon: Settings },
 ]
 
+const linkBase =
+  'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium text-stone-600 transition-all duration-150 hover:bg-stone-100/80 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300'
+const linkCollapsed = 'lg:justify-center lg:gap-0 lg:px-0'
+const linkActive = 'bg-stone-900 !text-white shadow-sm hover:!bg-stone-900'
+
 watch(() => route.path, () => { sidebarOpen.value = false })
 
 async function logout() {
@@ -84,11 +89,11 @@ async function logout() {
     <!-- ── SIDEBAR ───────────────────────────────────────── -->
     <aside
       :class="[
-        'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-stone-200 bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[width,transform] duration-200 ease-out lg:static lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-stone-200/80 bg-white shadow-xl lg:shadow-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[width,transform] duration-200 ease-out lg:static lg:translate-x-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         // Mobile drawer always full-width labels; desktop respects collapse.
-        'w-[min(15rem,85vw)]',
-        collapsed ? 'lg:w-[4.25rem]' : 'lg:w-60',
+        'w-[min(17rem,85vw)]',
+        collapsed ? 'lg:w-[4.5rem]' : 'lg:w-64',
       ]"
       role="navigation"
       aria-label="Seller desk navigation"
@@ -96,8 +101,8 @@ async function logout() {
     >
       <!-- Logo + collapse / close (top) -->
       <div
-        class="flex items-center border-b border-stone-200 py-3"
-        :class="collapsed ? 'lg:flex-col lg:gap-2 lg:px-2' : 'justify-between gap-2 px-3'"
+        class="flex items-center border-b border-stone-100 py-4"
+        :class="collapsed ? 'justify-between gap-2 px-4 lg:flex-col lg:gap-2 lg:px-2' : 'justify-between gap-2 px-4'"
       >
         <RouterLink
           to="/"
@@ -122,7 +127,7 @@ async function logout() {
         <!-- Desktop: collapse / expand at top -->
         <button
           type="button"
-          class="hidden shrink-0 rounded-md p-1.5 text-stone-500 hover:bg-stone-50 hover:text-ink lg:inline-flex"
+          class="hidden shrink-0 rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-ink lg:inline-flex"
           :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
           :title="collapsed ? 'Expand' : 'Collapse'"
           @click="toggleCollapse"
@@ -132,7 +137,7 @@ async function logout() {
         </button>
         <!-- Mobile: close drawer -->
         <button
-          class="rounded p-1 text-stone-400 hover:bg-stone-50 lg:hidden"
+          class="rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-ink lg:hidden"
           @click="sidebarOpen = false"
           aria-label="Close menu"
         >
@@ -143,67 +148,64 @@ async function logout() {
       <!-- Seller info -->
       <div
         v-if="store.user"
-        class="border-b border-stone-100 py-3"
-        :class="collapsed ? 'lg:flex lg:justify-center lg:px-2' : 'px-4'"
+        class="px-3 pt-3"
+        :class="collapsed ? 'lg:px-2' : ''"
       >
         <div
-          class="flex items-center gap-3"
-          :class="collapsed ? 'lg:justify-center' : ''"
+          class="flex items-center gap-3 rounded-xl border border-stone-100 bg-stone-50/70 p-2.5"
+          :class="collapsed ? 'lg:justify-center lg:border-transparent lg:bg-transparent lg:p-0' : ''"
           :title="collapsed ? `${store.user.full_name} · ${store.user.email}` : undefined"
         >
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-900">
-            <Store :size="14" class="text-white" />
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-stone-700 to-stone-950 shadow-sm ring-2 ring-white">
+            <Store :size="15" class="text-white" />
           </div>
-          <div class="min-w-0 lg:data-[hide]:hidden" :class="collapsed ? 'lg:hidden' : ''">
-            <p class="truncate text-xs font-semibold text-ink">{{ store.user.full_name }}</p>
+          <div class="min-w-0" :class="collapsed ? 'lg:hidden' : ''">
+            <p class="truncate text-[13px] font-semibold leading-tight text-ink">{{ store.user.full_name }}</p>
             <p class="truncate text-xs text-stone-400">{{ store.user.email }}</p>
           </div>
         </div>
       </div>
 
       <!-- Main nav -->
-      <nav class="flex-1 overflow-y-auto p-2" aria-label="Main navigation">
+      <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-3" :class="collapsed ? 'lg:px-2' : ''" aria-label="Main navigation">
         <RouterLink
           v-for="n in nav"
           :key="n.to"
           :to="n.to"
           :end="n.end"
-          class="flex items-center rounded-md py-2 text-sm text-stone-600 transition-colors hover:bg-stone-50 hover:text-ink"
-          :class="collapsed ? 'lg:justify-center lg:px-0' : 'gap-3 px-3'"
-          active-class="bg-stone-100 text-ink font-medium"
+          :class="[linkBase, collapsed ? linkCollapsed : '']"
+          :active-class="linkActive"
           :aria-label="n.label"
           @mouseenter="showTip($event, n.label)"
           @mouseleave="hideTip"
           @focus="showTip($event, n.label)"
           @blur="hideTip"
         >
-          <component :is="n.icon" :size="16" class="shrink-0" />
+          <component :is="n.icon" :size="18" :stroke-width="1.9" class="shrink-0" />
           <span :class="collapsed ? 'lg:hidden' : ''">{{ n.label }}</span>
         </RouterLink>
       </nav>
 
       <!-- Bottom nav -->
-      <div class="border-t border-stone-200 p-2">
+      <div class="space-y-1 border-t border-stone-100 px-3 py-3" :class="collapsed ? 'lg:px-2' : ''">
         <RouterLink
           v-for="n in bottomNav"
           :key="n.to"
           :to="n.to"
-          class="flex items-center rounded-md py-2 text-sm text-stone-600 transition-colors hover:bg-stone-50 hover:text-ink"
-          :class="collapsed ? 'lg:justify-center lg:px-0' : 'gap-3 px-3'"
-          active-class="bg-stone-100 text-ink font-medium"
+          :class="[linkBase, collapsed ? linkCollapsed : '']"
+          :active-class="linkActive"
           :aria-label="n.label"
           @mouseenter="showTip($event, n.label)"
           @mouseleave="hideTip"
           @focus="showTip($event, n.label)"
           @blur="hideTip"
         >
-          <component :is="n.icon" :size="16" class="shrink-0" />
+          <component :is="n.icon" :size="18" :stroke-width="1.9" class="shrink-0" />
           <span :class="collapsed ? 'lg:hidden' : ''">{{ n.label }}</span>
         </RouterLink>
         <button
           type="button"
-          class="flex w-full items-center rounded-md py-2 text-sm text-stone-600 hover:bg-stone-50 hover:text-ink"
-          :class="collapsed ? 'lg:justify-center lg:px-0' : 'gap-3 px-3'"
+          :class="[linkBase, 'w-full hover:!bg-red-50 hover:!text-red-600', collapsed ? linkCollapsed : '']"
           aria-label="Sign out"
           @mouseenter="showTip($event, 'Sign out')"
           @mouseleave="hideTip"
@@ -211,7 +213,7 @@ async function logout() {
           @blur="hideTip"
           @click="logout"
         >
-          <LogOut :size="16" class="shrink-0" />
+          <LogOut :size="18" :stroke-width="1.9" class="shrink-0" />
           <span :class="collapsed ? 'lg:hidden' : ''">Sign out</span>
         </button>
       </div>

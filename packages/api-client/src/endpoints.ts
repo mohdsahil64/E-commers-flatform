@@ -2,6 +2,7 @@ import type {
   ApiEnvelope, TokenPair, Gender, Category, Brand, Attribute, Product, ListingCard,
   CartItem, WishlistItem, Order, Seller, SellerOnboardingBundle, Collection, Banner,
   TeamMember, Address, CustomerProfile, AppNotification, Settlement, SettlementSummary, SettlementGenerateResult, AccountType,
+  SettlementDetail, PayoutRow, BulkSettleResult,
   OrderTracking, Coupon, CouponRedemption, ReturnRecord, SupportTicket, SupportMessage, SellerSupportTicket,
   AdminCustomer, AdminCustomerDetail, CustomerBlockReason,
   AdminLoginResult, StaffMember, AdminRole, PermissionItem, AdminAccount,
@@ -232,6 +233,8 @@ export const sellerApi = (c: ApiClient) => ({
   markDelivered: (id: string) => c.post<void>(`/seller/shipments/${id}/mark-delivered`),
   labelURL: (id: string) => `/seller/shipments/${id}/label`,
   courierLabelURL: (id: string) => c.get<{ label_url: string }>(`/seller/shipments/${id}/courier-label`),
+  // Courier label PDF streamed through our API so the browser can print it.
+  shipmentLabelPdfURL: (id: string) => `/seller/shipments/${id}/label/pdf`,
   trackShipment: (id: string) => c.get<unknown[]>(`/seller/shipments/${id}/track`),
 
   returns: () => c.get<ReturnRecord[]>('/seller/returns').then((r) => r ?? []),
@@ -265,6 +268,7 @@ export const sellerApi = (c: ApiClient) => ({
 
   settlements: () => c.get<Settlement[]>('/seller/settlements'),
   settlementSummary: () => c.get<SettlementSummary>('/seller/settlements/summary'),
+  settlement: (id: string) => c.get<SettlementDetail>(`/seller/settlements/${id}`),
 })
 
 // ---------------------------------------------------------------------
@@ -297,8 +301,6 @@ export const adminApi = (c: ApiClient) => ({
 
   orders: (params?: Record<string, unknown>) => c.getWithMeta<Order[]>('/admin/orders', params),
   order: (id: string) => c.get<Order>(`/admin/orders/${id}`),
-  setOrderStatus: (id: string, status: string, note?: string) =>
-    c.post<void>(`/admin/orders/${id}/status`, { status, note }),
 
   collections: () => c.get<Collection[]>('/admin/collections'),
   createCollection: (body: Record<string, unknown>) => c.post<{ id: string }>('/admin/collections', body),
@@ -353,6 +355,14 @@ export const adminApi = (c: ApiClient) => ({
   settlements: (params?: Record<string, unknown>) => c.get<Settlement[]>('/admin/settlements', params),
   generateSettlement: (seller_id: string) => c.post<{ id: string }>('/admin/settlements/generate', { seller_id }),
   generateAllSettlements: () => c.post<SettlementGenerateResult[]>('/admin/settlements/generate-all', {}),
+  // Payout sheet: every settlement still owed, with the seller's bank details.
+  payouts: () => c.get<PayoutRow[]>('/admin/settlements/payouts'),
+  payoutsCsvURL: () => '/admin/settlements/payouts.csv',
+  bulkSettle: (items: { id: string; utr_reference: string }[]) =>
+    c.post<BulkSettleResult[]>('/admin/settlements/bulk-settle', { items }),
+  settlementDetail: (id: string) => c.get<SettlementDetail>(`/admin/settlements/${id}`),
+  setSettlementStatus: (id: string, status: string, utr_reference?: string) =>
+    c.post<void>(`/admin/settlements/${id}/status`, { status, utr_reference }),
   auditLogs: () => c.get<unknown[]>('/admin/audit-logs'),
 
   // ── Shipping (all sellers' shipments) ──────────────────────────────

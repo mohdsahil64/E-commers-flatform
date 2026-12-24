@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Slide-over with everything about ONE shipment: progress, address, items,
-// tracking history and the actions a seller can take (dispatch, deliver, cancel,
-// label, refresh). Full screen on phones, a side panel on larger screens.
+// live courier tracking history and the actions a seller can take (cancel,
+// label, refresh). Status is courier-driven; sellers cannot change it by hand. Full screen on phones, a side panel on larger screens.
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
-  X, Truck, Package, FileText, CheckCircle2, Copy, Check, ExternalLink, RefreshCw, Ban,
+  X, Truck, FileText, Copy, Check, RefreshCw, Ban,
   MapPin, Phone, AlertTriangle, Banknote, CreditCard, Loader2,
 } from 'lucide-vue-next'
 import type { ShipmentDetail } from '@zolido/types'
-import { seller, api } from '@/api'
+import { seller } from '@/api'
+import { useShipmentLabel } from '@/composables/useShipmentLabel'
 import {
   formatINR, extractApiError, shipmentStatusLabel, shipmentBadgeClass, shipmentSteps,
   shipmentStepIndex, formatDateTime,
@@ -24,14 +25,20 @@ const busy    = ref('')
 const error   = ref('')
 const notice  = ref('')
 const copied  = ref(false)
-const confirm = ref<'deliver' | 'cancel' | null>(null)
+const confirm = ref<'cancel' | null>(null)
 const closeBtn = ref<HTMLButtonElement | null>(null)
 
 async function load(silent = false) {
   if (!props.id) return
   if (!silent) { loading.value = true; d.value = null }
   error.value = ''
-  try { d.value = await seller.shipment(props.id) }
+  try {
+    d.value = await seller.shipment(props.id)
+    // Pull the real status from Shiprocket whenever the panel opens.
+    if (!silent && d.value.awb_number && !['delivered', 'cancelled', 'rto'].includes(d.value.status)) {
+      try { d.value = await seller.refreshShipment(props.id); emit('changed') } catch { /* keep stored status */ }
+    }
+  }
   catch (e) { error.value = extractApiError(e) }
   finally { loading.value = false }
 }
@@ -59,18 +66,16 @@ window.addEventListener('keydown', onKey)
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 /* ── derived state ───────────────────────────────────────────── */
-const isSelf    = computed(() => d.value?.ship_type === 'self')
 const status    = computed(() => d.value?.status || '')
 const terminal  = computed(() => ['delivered', 'cancelled', 'rto'].includes(status.value))
 const waiting   = computed(() => ['created', 'label_generated', 'pickup_scheduled'].includes(status.value))
-const moving    = computed(() => ['picked_up', 'in_transit', 'out_for_delivery'].includes(status.value))
 const steps     = computed(() => shipmentSteps(d.value?.ship_type || 'courier'))
 const stepIdx   = computed(() => shipmentStepIndex(d.value?.ship_type || 'courier', status.value))
 
-const canDispatch = computed(() => waiting.value)
-const canDeliver  = computed(() => !terminal.value && (isSelf.value || moving.value))
+// Status comes only from Shiprocket; nothing here changes it by hand.
 const canCancel   = computed(() => waiting.value)
-const canRefresh  = computed(() => !isSelf.value && !terminal.value)
+const canRefresh  = computed(() => !terminal.value)
+const canLabel    = computed(() => status.value !== 'cancelled' && !!d.value?.awb_number)
 
 const timeline = computed(() => d.value?.events || [])
 const addressLine = computed(() => {
@@ -90,19 +95,6 @@ async function run(key: string, fn: () => Promise<unknown>, ok: string) {
   } catch (e) { error.value = extractApiError(e) } finally { busy.value = '' }
 }
 
-function dispatch() {
-  if (!d.value) return
-  const id = d.value.id
-  return run('dispatch', () => seller.markShipped(id),
-    isSelf.value ? 'Marked as dispatched. The customer has been told it is on the way.'
-                 : 'Marked as handed over. The customer has been told it is on the way.')
-}
-function deliver() {
-  if (!d.value) return
-  const id = d.value.id
-  confirm.value = null
-  return run('deliver', () => seller.markDelivered(id), 'Marked as delivered. Nice work!')
-}
 function cancelShipment() {
   if (!d.value) return
   const id = d.value.id
@@ -118,17 +110,13 @@ async function refresh() {
     emit('changed')
   } catch (e) { error.value = extractApiError(e) } finally { busy.value = '' }
 }
+// Shiprocket label: opens the browser print dialog directly.
+const { labelBusyId, labelError, openLabel } = useShipmentLabel()
 async function downloadLabel() {
   if (!d.value) return
-  busy.value = 'label'; error.value = ''
-  try {
-    const blob = await api.getBlob(seller.labelURL(d.value.id))
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url; a.download = `zolido-label-${d.value.order_number || d.value.id}.pdf`
-    document.body.appendChild(a); a.click(); a.remove()
-    URL.revokeObjectURL(url)
-  } catch (e) { error.value = extractApiError(e) } finally { busy.value = '' }
+  error.value = ''
+  await openLabel(d.value.id)
+  if (labelError.value) error.value = labelError.value
 }
 async function copyAwb() {
   if (!d.value?.awb_number) return
@@ -177,8 +165,7 @@ async function copyAwb() {
                 <div>
                   <p class="font-medium">{{ d.attention }}</p>
                   <p class="mt-0.5 text-xs">
-                    <template v-if="waiting && !isSelf">Contact the courier or cancel and book it again.</template>
-                    <template v-else-if="waiting && isSelf">Dispatch it or cancel the shipment.</template>
+                    <template v-if="waiting">Contact the courier or cancel and book it again.</template>
                     <template v-else>Check the tracking history below or refresh tracking.</template>
                   </p>
                 </div>
@@ -212,11 +199,11 @@ async function copyAwb() {
                   <div>
                     <dt class="text-label-sm">Shipped via</dt>
                     <dd class="mt-0.5 flex items-center gap-1.5 font-medium text-ink">
-                      <component :is="isSelf ? Package : Truck" :size="14" class="text-stone-400" />{{ isSelf ? 'Self-ship' : (d.courier_name || 'Courier') }}
+                      <Truck :size="14" class="text-stone-400" />{{ d.courier_name || 'Courier' }}
                     </dd>
                   </div>
                   <div>
-                    <dt class="text-label-sm">{{ isSelf ? 'Reference' : 'AWB' }}</dt>
+                    <dt class="text-label-sm">AWB</dt>
                     <dd class="mt-0.5 flex items-center gap-1 font-medium text-ink">
                       <span class="break-all">{{ d.awb_number || '—' }}</span>
                       <button v-if="d.awb_number" type="button" class="shrink-0 text-stone-400 hover:text-ink" :aria-label="copied ? 'Copied' : 'Copy'" @click="copyAwb">
@@ -232,7 +219,7 @@ async function copyAwb() {
                       <span v-else>Prepaid</span>
                     </dd>
                   </div>
-                  <div v-if="!isSelf && d.freight_charge > 0">
+                  <div v-if="d.freight_charge > 0">
                     <dt class="text-label-sm">Courier charge</dt>
                     <dd class="mt-0.5 font-medium text-ink">{{ formatINR(d.freight_charge) }}<span class="block text-[11px] font-normal text-stone-500">deducted from payout</span></dd>
                   </div>
@@ -241,13 +228,10 @@ async function copyAwb() {
                     <dd class="mt-0.5 text-ink">{{ formatDateTime(d.created_at) }}</dd>
                   </div>
                   <div>
-                    <dt class="text-label-sm">{{ d.delivered_at ? 'Delivered' : 'Dispatched' }}</dt>
+                    <dt class="text-label-sm">{{ d.delivered_at ? 'Delivered' : 'Picked up' }}</dt>
                     <dd class="mt-0.5 text-ink">{{ formatDateTime(d.delivered_at || d.shipped_at) }}</dd>
                   </div>
                 </dl>
-                <a v-if="d.tracking_url" :href="d.tracking_url" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center gap-1.5 text-sm text-accent hover:underline">
-                  <ExternalLink :size="14" /> Open courier tracking page
-                </a>
               </section>
 
               <!-- Deliver to -->
@@ -291,44 +275,34 @@ async function copyAwb() {
           </div>
 
           <!-- Actions -->
-          <footer v-if="d && (canDispatch || canDeliver || canCancel || canRefresh || isSelf)" class="border-t border-stone-200 bg-white px-4 py-3 md:px-5">
-            <div class="flex flex-wrap gap-2">
-              <button v-if="canDispatch" class="btn-primary flex-1" :disabled="!!busy" @click="dispatch">
-                <Loader2 v-if="busy === 'dispatch'" :size="15" class="animate-spin" /><Truck v-else :size="15" />
-                {{ isSelf ? 'Mark dispatched' : 'Handed to courier' }}
-              </button>
-              <button v-if="canDeliver" :class="[canDispatch ? 'btn-ghost' : 'btn-primary', 'flex-1']" :disabled="!!busy" @click="confirm = 'deliver'">
-                <Loader2 v-if="busy === 'deliver'" :size="15" class="animate-spin" /><CheckCircle2 v-else :size="15" /> Mark delivered
-              </button>
-            </div>
-            <div v-if="isSelf || canRefresh || canCancel" class="mt-2 flex flex-wrap gap-2">
-              <button v-if="isSelf" class="btn-ghost btn-sm" :disabled="!!busy" @click="downloadLabel">
-                <Loader2 v-if="busy === 'label'" :size="13" class="animate-spin" /><FileText v-else :size="13" /> Print label
+          <footer v-if="d && (canLabel || canRefresh || canCancel)" class="border-t border-stone-200 bg-white px-4 py-3 md:px-5">
+            <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <button v-if="canLabel" class="btn-primary col-span-2 sm:flex-1" :disabled="!!busy || !!labelBusyId" @click="downloadLabel">
+                <Loader2 v-if="labelBusyId" :size="15" class="animate-spin" /><FileText v-else :size="15" /> Print label
               </button>
               <button v-if="canRefresh" class="btn-ghost btn-sm" :disabled="!!busy" @click="refresh">
-                <RefreshCw :size="13" :class="{ 'animate-spin': busy === 'refresh' }" /> Refresh tracking
+                <RefreshCw :size="13" :class="{ 'animate-spin': busy === 'refresh' }" /> Refresh status
               </button>
-              <button v-if="canCancel" class="btn-ghost btn-sm ml-auto text-red-600" :disabled="!!busy" @click="confirm = 'cancel'">
+              <button v-if="canCancel" class="btn-ghost btn-sm text-red-600 sm:ml-auto" :disabled="!!busy" @click="confirm = 'cancel'">
                 <Ban :size="13" /> Cancel shipment
               </button>
             </div>
+            <p class="mt-2 text-[11px] text-stone-400">Status updates automatically from Shiprocket.</p>
           </footer>
 
           <!-- Confirmations -->
           <div v-if="confirm" class="absolute inset-0 z-10 flex items-end justify-center bg-black/40 p-4 md:items-center" role="alertdialog" aria-modal="true" aria-labelledby="ship-confirm-title" @click.self="confirm = null">
             <div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-lg">
               <h3 id="ship-confirm-title" class="text-base font-semibold text-ink">
-                {{ confirm === 'deliver' ? 'Mark this order as delivered?' : 'Cancel this shipment?' }}
+                Cancel this shipment?
               </h3>
               <p class="mt-1.5 text-sm text-stone-600">
-                <template v-if="confirm === 'deliver'">The customer is told their order was delivered and the return window starts. This can't be undone.</template>
-                <template v-else-if="isSelf">The self-ship label becomes invalid. The order goes back to Ready to ship.</template>
-                <template v-else>We'll ask the courier to cancel the pickup and release the courier charge. The order goes back to Ready to ship so you can book it again.</template>
+                <template v-if="confirm === 'cancel'">We'll ask the courier to cancel the pickup and release the courier charge. The order goes back to Ready to ship so you can book it again.</template>
               </p>
               <div class="mt-5 flex justify-end gap-2">
                 <button class="btn-ghost" @click="confirm = null">Not now</button>
-                <button :class="confirm === 'deliver' ? 'btn-primary' : 'btn-danger'" @click="confirm === 'deliver' ? deliver() : cancelShipment()">
-                  {{ confirm === 'deliver' ? 'Yes, delivered' : 'Yes, cancel' }}
+                <button class="btn-danger" @click="cancelShipment()">
+                  Yes, cancel
                 </button>
               </div>
             </div>

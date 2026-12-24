@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zolido/backend/internal/httpx"
 	"github.com/zolido/backend/internal/inventory"
@@ -24,6 +25,32 @@ type Service struct {
 	inv    *inventory.Repository
 	audit  AuditHook
 	media  storage.Provider // optional; used to pull remote image URLs during CSV import
+	// reader picks a read-replica pool (or the primary) for public storefront
+	// reads. Nil means "use the primary repositories".
+	reader func() *pgxpool.Pool
+}
+
+// WithReader routes public storefront reads (listing, product page, sitemap)
+// to read replicas. Seller/admin reads and all writes stay on the primary.
+func (s *Service) WithReader(fn func() *pgxpool.Pool) *Service {
+	s.reader = fn
+	return s
+}
+
+// storeRead returns the storefront repository bound to a read pool.
+func (s *Service) storeRead() *StorefrontRepository {
+	if s.reader == nil {
+		return s.store
+	}
+	return NewStorefrontRepository(s.reader())
+}
+
+// prodRead returns a product repository bound to a read pool.
+func (s *Service) prodRead() *ProductRepository {
+	if s.reader == nil {
+		return s.prod
+	}
+	return NewProductRepository(s.reader())
 }
 
 // NewService builds a catalog Service.
@@ -67,12 +94,12 @@ func (s *Service) CategoryTree(ctx context.Context) ([]Category, error) {
 
 // Search runs the storefront listing query.
 func (s *Service) Search(ctx context.Context, f ListingFilter) ([]ListingCard, int64, error) {
-	return s.store.Search(ctx, f)
+	return s.storeRead().Search(ctx, f)
 }
 
 // ProductBySlug returns an approved product for the storefront.
 func (s *Service) ProductBySlug(ctx context.Context, slug string) (*Product, error) {
-	p, err := s.prod.GetProductBySlug(ctx, slug)
+	p, err := s.prodRead().GetProductBySlug(ctx, slug)
 	if err == ErrNotFound {
 		return nil, httpx.NotFound("product_not_found", "Product not found")
 	}

@@ -426,7 +426,7 @@ func (s *Service) Generate(ctx context.Context, sellerID, adminID string) (strin
 			INSERT INTO seller_settlements (settlement_number, seller_id, period_start, period_end,
 				gross_amount, commission_amount, shipping_deduction, other_fees, refund_amount,
 				net_payable, status, processed_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending',$11)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending',NULLIF($11,'')::uuid)
 			RETURNING id`,
 			settlementNumber(), sellerID, periodStart, now,
 			round2(gross), round2(commission), round2(shipping), round2(fees), round2(refund),

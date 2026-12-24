@@ -5,7 +5,7 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
-  X, Truck, Package, Copy, Check, ExternalLink, RefreshCw, MapPin, Phone, AlertTriangle,
+  X, Truck, Copy, Check, ExternalLink, RefreshCw, MapPin, Phone, AlertTriangle,
   Banknote, CreditCard, Store, Loader2,
 } from 'lucide-vue-next'
 import type { ShipmentDetail } from '@zolido/types'
@@ -47,13 +47,12 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && props.id) emit('clo
 window.addEventListener('keydown', onKey)
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
-const isSelf   = computed(() => d.value?.ship_type === 'self')
 const status   = computed(() => d.value?.status || '')
 const terminal = computed(() => ['delivered', 'cancelled', 'rto'].includes(status.value))
 const steps    = computed(() => shipmentSteps(d.value?.ship_type || 'courier'))
 const stepIdx  = computed(() => shipmentStepIndex(d.value?.ship_type || 'courier', status.value))
 // Needs order.manage on the server; hide the button for people who lack it.
-const canRefresh = computed(() => !!d.value && !isSelf.value && !terminal.value && store.hasPermission('order.manage'))
+const canRefresh = computed(() => !!d.value && !terminal.value && store.hasPermission('order.manage'))
 const timeline   = computed(() => d.value?.events || [])
 const addressLine = computed(() => [d.value?.ship_line1, d.value?.ship_line2].filter(Boolean).join(', '))
 
@@ -106,7 +105,7 @@ async function copyAwb() {
                 <AlertTriangle :size="16" class="mt-0.5 shrink-0" />
                 <div>
                   <p class="font-medium">{{ d.attention }}</p>
-                  <p class="mt-0.5 text-xs">Contact {{ d.store_name || 'the seller' }}<template v-if="!isSelf"> or the courier</template> to resolve it.</p>
+                  <p class="mt-0.5 text-xs">Contact {{ d.store_name || 'the seller' }} or the courier to resolve it.</p>
                 </div>
               </div>
 
@@ -132,10 +131,10 @@ async function copyAwb() {
                   </div>
                   <div>
                     <dt class="text-label-sm">Shipped via</dt>
-                    <dd class="mt-0.5 flex items-center gap-1.5 font-medium text-ink"><component :is="isSelf ? Package : Truck" :size="14" class="text-stone-400" />{{ isSelf ? 'Self-ship' : (d.courier_name || 'Courier') }}</dd>
+                    <dd class="mt-0.5 flex items-center gap-1.5 font-medium text-ink"><Truck :size="14" class="text-stone-400" />{{ d.courier_name || 'Courier' }}</dd>
                   </div>
                   <div>
-                    <dt class="text-label-sm">{{ isSelf ? 'Reference' : 'AWB' }}</dt>
+                    <dt class="text-label-sm">AWB</dt>
                     <dd class="mt-0.5 flex items-center gap-1 font-medium text-ink">
                       <span class="break-all">{{ d.awb_number || '—' }}</span>
                       <button v-if="d.awb_number" type="button" class="shrink-0 text-stone-400 hover:text-ink" :aria-label="copied ? 'Copied' : 'Copy'" @click="copyAwb">
@@ -150,7 +149,7 @@ async function copyAwb() {
                       <span v-if="d.payment_method === 'cod'" class="text-amber-700">COD {{ formatINR(d.cod_amount) }}</span><span v-else>Prepaid</span>
                     </dd>
                   </div>
-                  <div v-if="!isSelf">
+                  <div>
                     <dt class="text-label-sm">Courier charge</dt>
                     <dd class="mt-0.5 font-medium text-ink">{{ d.freight_charge > 0 ? formatINR(d.freight_charge) : '—' }}</dd>
                   </div>
@@ -201,8 +200,9 @@ async function copyAwb() {
 
           <footer v-if="canRefresh" class="border-t border-stone-200 bg-white px-4 py-3 md:px-5">
             <button class="btn-ghost w-full" :disabled="busy" @click="refresh">
-              <Loader2 v-if="busy" :size="15" class="animate-spin" /><RefreshCw v-else :size="15" /> Refresh tracking from courier
+              <Loader2 v-if="busy" :size="15" class="animate-spin" /><RefreshCw v-else :size="15" /> Refresh tracking from Shiprocket
             </button>
+            <p class="mt-2 text-[11px] text-stone-400">Shipment status comes only from Shiprocket and can't be edited by hand.</p>
           </footer>
         </aside>
       </div>

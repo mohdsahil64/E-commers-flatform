@@ -28,9 +28,11 @@ import (
 	"github.com/zolido/backend/internal/packaging"
 	"github.com/zolido/backend/internal/payments"
 	"github.com/zolido/backend/internal/platformsettings"
+	"github.com/zolido/backend/internal/queue"
 	"github.com/zolido/backend/internal/returns"
 	"github.com/zolido/backend/internal/reviews"
 	"github.com/zolido/backend/internal/sellers"
+	"github.com/zolido/backend/internal/sentryx"
 	"github.com/zolido/backend/internal/settlements"
 	"github.com/zolido/backend/internal/shipping"
 	"github.com/zolido/backend/internal/staff"
@@ -52,6 +54,20 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	paymentProvider := payments.NewProvider(cfg.Payment)
 	courierProvider := shipping.NewProvider(cfg.Shipping)
 	dispatcher := notify.NewDispatcher(cfg, a.Logger)
+
+	// E-mail queue: every Email.Send below now pushes a job to Redis and
+	// returns at once; worker goroutines (here and/or in cmd/worker) send it
+	// with retries. Without Redis it sends directly, as before.
+	var rdb = a.Redis.Raw()
+	realEmail := dispatcher.Email
+	dispatcher.Email = queue.NewEmailSender(rdb, realEmail, a.Logger)
+	queue.NewWorkers(rdb, realEmail, a.Logger).Start(ctx, cfg.Redis.QueueWorkers)
+
+	// Shared rate-limit counters across all API servers (Redis). Must be set
+	// before any limiter below is built.
+	if ls := a.Redis.LimiterStorage(); ls != nil {
+		httpx.SetLimiterStorage(ls)
+	}
 
 	auditLog := audit.New(pool)
 	notifStore := notifications.NewStore(pool)
@@ -78,7 +94,8 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	// OTPs are logged and the fixed test code 123456 is accepted (no real SMS).
 	// Set SMS_PROVIDER=apihome with SMS_API_KEY to send real OTP SMS via the
 	// apihome.in bulksms gateway; the rest of the flow is unchanged.
-	otpStore := auth.NewOTPStore(5 * time.Minute)
+	// OTP codes live in Redis so any API server can verify them.
+	otpStore := auth.NewOTPStore(5 * time.Minute).UseRedis(rdb)
 	var otpSender auth.OTPSender
 	// OTP_TEST_MODE (or SMS_PROVIDER=log) keeps customer login in test mode:
 	// no real SMS, fixed code 123456. Real apihome SMS only when test mode is off.
@@ -165,7 +182,8 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 		WithAuditHook(func(ctx context.Context, actorID, action, productID string) {
 			auditLog.Action(ctx, actorID, "admin", action, "product", productID)
 		}).
-		WithStorage(storageProvider)
+		WithStorage(storageProvider).
+		WithReader(a.DB.Reader)
 
 	cartRepo := cart.NewRepository(pool)
 
@@ -212,9 +230,14 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 		ticker := time.NewTicker(2 * time.Minute)
 		defer ticker.Stop()
 		for range ticker.C {
+			// Only one API server runs this per tick (load-balanced setup).
+			if !a.Redis.TryLock(context.Background(), "expire-pending-orders", 100*time.Second) {
+				continue
+			}
 			n, err := orderService.ExpireStalePendingOrders(context.Background(), 30*time.Minute)
 			if err != nil {
 				a.Logger.Warn("expire pending orders failed", "error", err)
+				sentryx.CaptureJobError("expire_pending_orders", err)
 				continue
 			}
 			if n > 0 {
@@ -250,6 +273,8 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 				go orderNotifier.SupportTicketResolved(context.Background(), ticketID)
 			}
 		})
+	// Live chat across all API servers behind the load balancer.
+	supportService.Hub().UseRedis(ctx, rdb, a.Logger)
 
 	reviewRepo := reviews.NewRepository(pool)
 	reviewService := reviews.NewService(reviewRepo)
@@ -263,11 +288,47 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	settleRepo := settlements.NewRepository(pool)
 	settleService := settlements.NewService(settleRepo).
 		WithAuditHook(func(ctx context.Context, actorID, action, settlementID string) {
+			if actorID == "" { // scheduled job: no admin actor to attribute
+				return
+			}
 			auditLog.Action(ctx, actorID, "admin", action, "settlement", settlementID)
 		}).
 		WithPayoutHook(func(ctx context.Context, settlementID string) {
 			go orderNotifier.PayoutProcessed(context.Background(), settlementID)
 		})
+
+	// Auto-create settlements so admin only has to send the money. Items become
+	// payable 7 days after delivery; an item can only be settled once, so
+	// running this repeatedly (or on several servers) is harmless.
+	go func() {
+		time.Sleep(time.Minute) // let the app finish starting up
+		run := func() {
+			if !a.Redis.TryLock(context.Background(), "auto-settlements", 5*time.Hour) {
+				return
+			}
+			res, err := settleService.AutoGenerate(context.Background())
+			if err != nil {
+				a.Logger.Warn("auto settlement generation failed", "error", err)
+				sentryx.CaptureJobError("auto_settlements", err)
+				return
+			}
+			created := 0
+			for _, r := range res {
+				if r.SettlementID != "" {
+					created++
+				}
+			}
+			if created > 0 {
+				a.Logger.Info("auto-generated seller settlements", "count", created)
+			}
+		}
+		run()
+		ticker := time.NewTicker(6 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			run()
+		}
+	}()
 
 	custRepo := customers.NewRepository(pool)
 	custService := customers.NewService(custRepo).
@@ -283,6 +344,7 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 
 	sellerLoginURL := cfg.App.BaseURL + "/seller/login"
 	authHandler := auth.NewHandler(authService, tokenManager).
+		WithLoginGuard(auth.NewLoginGuard(rdb, a.Logger)).
 		WithSellerRegisteredHook(func(ownerName, email, storeName string) {
 			htmlBody := emailtpl.SellerWelcome(emailtpl.SellerWelcomeData{
 				OwnerName: ownerName,
@@ -298,13 +360,28 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 		})
 	// Rate-limit authentication endpoints (login/refresh/register/OTP) to blunt
 	// brute-force, credential-stuffing, and SMS bombing. Keyed by client IP.
-	authGroup.Use(httpx.IPLimiter(10, time.Minute,
-		"Too many attempts. Please try again in a minute."))
+	//
+	// Limits are per IP but generous: many real users share one IP (mobile
+	// networks, offices). Password guessing is stopped by the LoginGuard
+	// (per account + per IP failure counters, see auth/guard.go), not here.
+	// Token refresh / me / logout are normal app traffic and get their own,
+	// looser bucket so an open tab never trips the sign-in limit.
+	isSession := func(c *fiber.Ctx) bool {
+		p := c.Path()
+		return strings.HasSuffix(p, "/auth/refresh") || strings.HasSuffix(p, "/auth/me") || strings.HasSuffix(p, "/auth/logout")
+	}
+	authGroup.Use(httpx.IPLimiterSkip(30, time.Minute,
+		"Too many attempts. Please try again in a minute.", isSession))
+	authGroup.Use(httpx.IPLimiterSkip(120, time.Minute,
+		"Too many requests. Please try again in a minute.",
+		func(c *fiber.Ctx) bool { return !isSession(c) }))
 	authHandler.Register(authGroup)
 
 	// Soft global cap on public storefront traffic (catalogue, banners, etc.).
 	// nginx limit_req is the primary VPS shield; this is defence-in-depth.
-	public.Use(httpx.IPLimiter(120, time.Minute,
+	// Shared-IP friendly: a product page makes ~10 API calls, so 300/min is
+	// about 30 pages a minute per IP. nginx limit_req sits in front.
+	public.Use(httpx.IPLimiter(300, time.Minute,
 		"Too many requests. Please slow down."))
 
 	fulfillmentHandler := fulfillment.NewHandler(shipService, sellerRepo)
@@ -327,7 +404,8 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	customerGrp := v1.Group("/customer",
 		// Bot/flood shield on every authenticated portal (JWT still required
 		// by customerAuth below; this only caps request volume).
-		httpx.IPLimiter(300, time.Minute, "Too many requests. Please slow down."),
+		// Counted per signed-in session, not per IP (see httpx.SessionKey).
+		httpx.KeyLimiter(300, time.Minute, httpx.SessionKey, "Too many requests. Please slow down."),
 		customerAuth, auth.AccountStatusGuard(authRepo))
 	customers.NewHandler(custService).RegisterCustomer(customerGrp)
 	cart.NewHandler(cartRepo).Register(customerGrp)
@@ -344,7 +422,7 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	uploadHandler.Register(customerGrp)
 
 	seller.Use(
-		httpx.IPLimiter(200, time.Minute, "Too many requests. Please slow down."),
+		httpx.KeyLimiter(400, time.Minute, httpx.SessionKey, "Too many requests. Please slow down."),
 		sellerAuth, auth.AccountStatusGuard(authRepo))
 	sellers.NewHandler(sellerService).RegisterSeller(seller)
 	catalog.NewHandler(catalogService, sellerRepo).RegisterSeller(seller)
@@ -358,7 +436,7 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	uploadHandler.Register(seller)
 
 	admin.Use(
-		httpx.IPLimiter(120, time.Minute, "Too many requests."),
+		httpx.KeyLimiter(400, time.Minute, httpx.SessionKey, "Too many requests."),
 		adminAuth)
 	// Server-side authority for every admin call: re-checks the account is
 	// still active and swaps in its LIVE roles/permissions (never trusts the

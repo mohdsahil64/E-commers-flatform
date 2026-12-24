@@ -25,7 +25,11 @@ func Build(a *app.App, register func(router fiber.Router, a *app.App)) *fiber.Ap
 		BodyLimit:             25 * 1024 * 1024, // 25 MB (product image uploads)
 		// Trust X-Forwarded-For from the local nginx reverse proxy so rate
 		// limits and audit logs see the real client IP on a VPS deploy.
-		ProxyHeader:             fiber.HeaderXForwardedFor,
+		// X-Real-IP (set by nginx to $remote_addr) instead of X-Forwarded-For:
+		// the first X-Forwarded-For entry is whatever the client sent, so a bot
+		// could fake a new IP per request. Rate limits use httpx.ClientIP.
+		ProxyHeader:             "X-Real-IP",
+		EnableIPValidation:      true,
 		EnableTrustedProxyCheck: true,
 		TrustedProxies:          []string{"127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"},
 	})

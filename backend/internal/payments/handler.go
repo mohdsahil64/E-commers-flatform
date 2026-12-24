@@ -21,7 +21,7 @@ func (h *Handler) RegisterCustomer(r fiber.Router) {
 		if p := auth.From(c); p != nil && p.UserID != "" {
 			return "u:" + p.UserID
 		}
-		return "ip:" + c.IP()
+		return "ip:" + httpx.ClientIP(c)
 	}
 	payLimit := httpx.KeyLimiter(15, time.Minute, userKey,
 		"Too many payment attempts. Please try again shortly.")

@@ -98,6 +98,7 @@ func (r *Repository) ProductsForCollection(ctx context.Context, collectionID str
 		       p.rating_avg, p.rating_count
 		FROM collection_products cp
 		JOIN products p ON p.id = cp.product_id AND p.status = 'approved'
+		  AND (SELECT count(*) FROM product_images pi WHERE pi.product_id = p.id) >= 3
 		WHERE cp.collection_id = $1
 		ORDER BY cp.sort_order
 		LIMIT $2 OFFSET $3`, collectionID, limit, offset)

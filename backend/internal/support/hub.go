@@ -2,10 +2,14 @@ package support
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // Event is what the Hub pushes to connected portals in real time.
@@ -47,6 +51,7 @@ func NewClient(role, userID, sellerID string) *Client {
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*Client]struct{}
+	rdb     *redis.Client // optional cross-server fan-out (see UseRedis)
 }
 
 // NewHub builds an empty Hub.
@@ -79,11 +84,66 @@ func (c *Client) wants(a Audience) bool {
 	return false
 }
 
-// Publish delivers an event to every interested connected client.
+// hubChannel is the Redis pub/sub channel that carries support events between
+// API servers. Behind a load balancer a customer's WebSocket may be on server
+// A while the seller's reply is handled by server B; B publishes to Redis and
+// every server (A included) delivers to its own connected clients.
+const hubChannel = "zolido:support:events"
+
+type wireEvent struct {
+	Event    Event    `json:"event"`
+	Audience Audience `json:"audience"`
+}
+
+// UseRedis switches the hub to cross-server fan-out via Redis pub/sub and
+// starts the subscriber. Without calling this (or with a nil client) the hub
+// delivers only to clients connected to this server.
+func (h *Hub) UseRedis(ctx context.Context, rdb *redis.Client, logger *slog.Logger) {
+	if h == nil || rdb == nil {
+		return
+	}
+	h.rdb = rdb
+	go func() {
+		for ctx.Err() == nil {
+			sub := rdb.Subscribe(ctx, hubChannel)
+			for msg := range sub.Channel() {
+				var w wireEvent
+				if err := json.Unmarshal([]byte(msg.Payload), &w); err != nil {
+					continue
+				}
+				h.deliver(w.Event, w.Audience)
+			}
+			_ = sub.Close()
+			if ctx.Err() == nil {
+				logger.Warn("support hub: redis subscription dropped; reconnecting")
+				time.Sleep(2 * time.Second)
+			}
+		}
+	}()
+}
+
+// Publish delivers an event to every interested connected client, on every
+// API server when Redis fan-out is enabled.
 func (h *Hub) Publish(ev Event, a Audience) {
 	if h == nil {
 		return
 	}
+	if h.rdb != nil {
+		data, err := json.Marshal(wireEvent{Event: ev, Audience: a})
+		if err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			err = h.rdb.Publish(ctx, hubChannel, data).Err()
+			cancel()
+			if err == nil {
+				return // our own subscriber delivers locally too
+			}
+		}
+		// Redis down: still deliver to clients on this server.
+	}
+	h.deliver(ev, a)
+}
+
+func (h *Hub) deliver(ev Event, a Audience) {
 	data, err := json.Marshal(ev)
 	if err != nil {
 		return

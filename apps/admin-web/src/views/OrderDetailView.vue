@@ -4,35 +4,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, MapPin, CreditCard } from 'lucide-vue-next'
 import type { Order } from '@zolido/types'
 import { admin } from '@/api'
-import { formatINR, formatDate, orderStatusLabel, extractApiError } from '@zolido/shared'
+import { formatINR, formatDate, orderStatusLabel } from '@zolido/shared'
 
 const route   = useRoute()
 const router  = useRouter()
 const order   = ref<Order | null>(null)
 const loading = ref(true)
-const busy    = ref(false)
-const message = ref('')
-const error   = ref('')
-const newStatus = ref('')
 
-const STATUS_OPTIONS = [
-  'confirmed','processing','packed','ready_to_ship','shipped',
-  'in_transit','out_for_delivery','delivered','cancelled','refunded',
-]
 
 async function load() {
   order.value = await admin.order(route.params.id as string).catch(() => null)
-  newStatus.value = order.value?.status || ''
-}
-
-async function updateStatus() {
-  if (!newStatus.value || newStatus.value === order.value?.status) return
-  busy.value = true; error.value = ''; message.value = ''
-  try {
-    await admin.setOrderStatus(order.value!.id, newStatus.value)
-    message.value = 'Order status updated.'
-    await load()
-  } catch (e) { error.value = extractApiError(e) } finally { busy.value = false }
 }
 
 const o = computed(() => order.value)
@@ -72,17 +53,8 @@ onMounted(async () => { await load(); loading.value = false })
         </p>
       </div>
 
-      <!-- Status update -->
-      <div class="flex items-center gap-2">
-        <select v-model="newStatus" class="select w-44">
-          <option v-for="s in STATUS_OPTIONS" :key="s" :value="s">{{ orderStatusLabel(s) }}</option>
-        </select>
-        <button class="btn-primary btn-sm" :disabled="busy || newStatus === o.status" @click="updateStatus">Update</button>
-      </div>
+      <!-- Order status is driven by sellers (packing) and the courier (shipping); admin cannot edit it by hand. -->
     </div>
-
-    <p v-if="message" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{{ message }}</p>
-    <p v-if="error"   class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">{{ error }}</p>
 
     <!-- Items -->
     <div class="card mb-5 overflow-hidden">
@@ -108,6 +80,7 @@ onMounted(async () => { await load(); loading.value = false })
           <div v-if="o.discount_total>0" class="flex justify-between"><span class="text-stone-500">Discount</span><span class="text-emerald-600">-{{ formatINR(o.discount_total) }}</span></div>
           <div class="flex justify-between"><span class="text-stone-500">Tax</span><span>{{ formatINR(o.tax_total) }}</span></div>
           <div class="flex justify-between"><span class="text-stone-500">Shipping</span><span>{{ formatINR(o.shipping_total) }}</span></div>
+          <div v-if="(o.platform_fee_total ?? 0) > 0" class="flex justify-between"><span class="text-stone-500">Platform fee</span><span>{{ formatINR(o.platform_fee_total ?? 0) }}</span></div>
           <div class="flex justify-between border-t border-stone-100 pt-2 font-semibold text-base"><span>Grand Total</span><span>{{ formatINR(o.grand_total) }}</span></div>
         </div>
       </div>

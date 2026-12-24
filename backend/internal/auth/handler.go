@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -15,6 +17,52 @@ type Handler struct {
 	svc                *Service
 	manager            *Manager
 	onSellerRegistered SellerRegisteredHook
+	guard              *LoginGuard
+}
+
+// WithLoginGuard enables per-account / per-IP sign-in protection (guard.go).
+func (h *Handler) WithLoginGuard(g *LoginGuard) *Handler {
+	h.guard = g
+	return h
+}
+
+// record feeds a sign-in result into the guard: wrong password/code counts as
+// a failure, success clears the counters. Other errors (blocked account,
+// validation) are not counted.
+func (h *Handler) record(ctx context.Context, portal, account, ip string, err error) {
+	if h.guard == nil {
+		return
+	}
+	if err == nil {
+		h.guard.Success(ctx, portal, account, ip)
+		return
+	}
+	var ae *httpx.AppError
+	if errors.As(err, &ae) {
+		switch ae.Code {
+		case "invalid_credentials", "invalid_otp", "invalid_code":
+			h.guard.Fail(ctx, portal, account, ip)
+		}
+	}
+}
+
+// otpSendAllowed caps how many codes one number / one IP can request, so the
+// SMS/e-mail budget can't be burned ("OTP bombing"). Real users need 1-3.
+func (h *Handler) otpSendAllowed(c *fiber.Ctx, kind, dest string) error {
+	if h.guard == nil {
+		return nil
+	}
+	ip := httpx.ClientIP(c)
+	ctx := c.Context()
+	if !h.guard.Allow(ctx, "otp:"+kind+":"+norm(dest), 6, time.Hour) {
+		return httpx.NewError(fiber.StatusTooManyRequests, "otp_limit",
+			"Too many codes requested for this number/email. Please try again in an hour.")
+	}
+	if !h.guard.Allow(ctx, "otp-ip:"+ip, 30, time.Hour) {
+		return httpx.NewError(fiber.StatusTooManyRequests, "otp_limit",
+			"Too many codes requested from this network. Please try again later.")
+	}
+	return nil
 }
 
 func NewHandler(svc *Service, manager *Manager) *Handler {
@@ -65,8 +113,9 @@ func (h *Handler) Register(auth fiber.Router) {
 	// Seller & admin remain email/password.
 	auth.Post("/seller/register", h.registerSeller)
 	auth.Post("/seller/login", h.loginFor("seller"))
-	// Stricter than the auth-group IP limiter: 5 admin login attempts / min / IP.
-	adminLoginLimit := httpx.IPLimiter(5, time.Minute,
+	// Extra cap for the admin sign-in form: 10 requests / min / IP. Wrong
+	// passwords are additionally counted per account by the LoginGuard.
+	adminLoginLimit := httpx.IPLimiter(10, time.Minute,
 		"Too many sign-in attempts. Please try again in a minute.")
 	auth.Post("/admin/login", adminLoginLimit, h.adminLogin)
 	// First-login setup for invited employees (temporary password -> emailed
@@ -136,6 +185,9 @@ func (h *Handler) requestOTP(c *fiber.Ctx) error {
 	if err := c.BodyParser(&body); err != nil || strings.TrimSpace(body.Phone) == "" {
 		return httpx.BadRequest("validation_failed", "Mobile number is required")
 	}
+	if err := h.otpSendAllowed(c, "phone", normalizePhone(body.Phone)); err != nil {
+		return err
+	}
 	if err := h.svc.RequestOTP(c.Context(), body.Phone); err != nil {
 		return err
 	}
@@ -152,7 +204,12 @@ func (h *Handler) verifyOTP(c *fiber.Ctx) error {
 		return httpx.BadRequest("validation_failed", "Mobile number and code are required")
 	}
 	ua, ip := clientMeta(c)
+	phone := normalizePhone(body.Phone)
+	if err := h.guard.Check(c.Context(), "customer-otp", phone, ip); err != nil {
+		return err
+	}
 	pair, err := h.svc.VerifyOTP(c.Context(), body.Phone, body.Code, ua, ip)
+	h.record(c.Context(), "customer-otp", phone, ip, err)
 	if err != nil {
 		return err
 	}
@@ -195,6 +252,9 @@ func (h *Handler) sellerEmailOTPRequest(c *fiber.Ctx) error {
 	if err := c.BodyParser(&b); err != nil || strings.TrimSpace(b.Email) == "" {
 		return httpx.BadRequest("validation_failed", "Email is required")
 	}
+	if err := h.otpSendAllowed(c, "email", normalizeEmail(b.Email)); err != nil {
+		return err
+	}
 	if err := h.svc.RequestSellerEmailOTP(c.Context(), b.Email); err != nil {
 		return err
 	}
@@ -206,7 +266,13 @@ func (h *Handler) sellerEmailOTPConfirm(c *fiber.Ctx) error {
 	if err := c.BodyParser(&b); err != nil || strings.TrimSpace(b.Email) == "" || strings.TrimSpace(b.Code) == "" {
 		return httpx.BadRequest("validation_failed", "Email and code are required")
 	}
-	if err := h.svc.VerifySellerEmailOTP(c.Context(), b.Email, b.Code); err != nil {
+	ip := httpx.ClientIP(c)
+	if err := h.guard.Check(c.Context(), "seller-email-otp", normalizeEmail(b.Email), ip); err != nil {
+		return err
+	}
+	err := h.svc.VerifySellerEmailOTP(c.Context(), b.Email, b.Code)
+	h.record(c.Context(), "seller-email-otp", normalizeEmail(b.Email), ip, err)
+	if err != nil {
 		return err
 	}
 	return httpx.OK(c, fiber.Map{"verified": true})
@@ -216,6 +282,9 @@ func (h *Handler) sellerPhoneOTPRequest(c *fiber.Ctx) error {
 	var b verifyPhoneBody
 	if err := c.BodyParser(&b); err != nil || strings.TrimSpace(b.Phone) == "" {
 		return httpx.BadRequest("validation_failed", "Mobile number is required")
+	}
+	if err := h.otpSendAllowed(c, "phone", normalizePhone(b.Phone)); err != nil {
+		return err
 	}
 	if err := h.svc.RequestSellerPhoneOTP(c.Context(), b.Phone); err != nil {
 		return err
@@ -228,7 +297,13 @@ func (h *Handler) sellerPhoneOTPConfirm(c *fiber.Ctx) error {
 	if err := c.BodyParser(&b); err != nil || strings.TrimSpace(b.Phone) == "" || strings.TrimSpace(b.Code) == "" {
 		return httpx.BadRequest("validation_failed", "Mobile number and code are required")
 	}
-	if err := h.svc.VerifySellerPhoneOTP(c.Context(), b.Phone, b.Code); err != nil {
+	ip := httpx.ClientIP(c)
+	if err := h.guard.Check(c.Context(), "seller-phone-otp", normalizePhone(b.Phone), ip); err != nil {
+		return err
+	}
+	err := h.svc.VerifySellerPhoneOTP(c.Context(), b.Phone, b.Code)
+	h.record(c.Context(), "seller-phone-otp", normalizePhone(b.Phone), ip, err)
+	if err != nil {
 		return err
 	}
 	return httpx.OK(c, fiber.Map{"verified": true})
@@ -271,7 +346,12 @@ func (h *Handler) loginFor(accountType string) fiber.Handler {
 			return httpx.BadRequest("validation_failed", "Email and password are required")
 		}
 		ua, ip := clientMeta(c)
+		email := normalizeEmail(body.Email)
+		if err := h.guard.Check(c.Context(), accountType, email, ip); err != nil {
+			return err
+		}
 		pair, err := h.svc.Login(c.Context(), accountType, body.Email, body.Password, ua, ip)
+		h.record(c.Context(), accountType, email, ip, err)
 		if err != nil {
 			return err
 		}
@@ -291,7 +371,12 @@ func (h *Handler) adminLogin(c *fiber.Ctx) error {
 		return httpx.BadRequest("validation_failed", "Email and password are required")
 	}
 	ua, ip := clientMeta(c)
+	email := normalizeEmail(body.Email)
+	if err := h.guard.Check(c.Context(), "admin", email, ip); err != nil {
+		return err
+	}
 	res, err := h.svc.LoginAdmin(c.Context(), body.Email, body.Password, ua, ip)
+	h.record(c.Context(), "admin", email, ip, err)
 	if err != nil {
 		return err
 	}

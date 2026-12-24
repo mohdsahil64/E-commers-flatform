@@ -4,7 +4,7 @@
 // phones, a table on laptops.
 import { onMounted, onBeforeUnmount, ref, computed, watch } from 'vue'
 import {
-  Truck, Package, Search, RefreshCw, ChevronRight, Clock, CheckCircle2, AlertTriangle,
+  Truck, Search, RefreshCw, ChevronRight, Clock, CheckCircle2, AlertTriangle,
   Store, XCircle, Layers,
 } from 'lucide-vue-next'
 import type { ShipmentRow, ShipmentSummary } from '@zolido/types'
@@ -136,8 +136,6 @@ onBeforeUnmount(() => { clearTimeout(t); document.removeEventListener('visibilit
       </div>
       <select v-model="shipType" class="select w-full md:w-44" aria-label="Shipping method">
         <option value="">All methods</option>
-        <option value="courier">Courier</option>
-        <option value="self">Self-ship</option>
       </select>
       <button v-if="hasFilters" class="btn-ghost btn-sm" @click="clearFilters">Clear filters</button>
     </div>
@@ -174,7 +172,7 @@ onBeforeUnmount(() => { clearTimeout(t); document.removeEventListener('visibilit
                 <p class="text-xs text-stone-500">{{ s.ship_city }}, {{ s.ship_state }}</p>
               </td>
               <td>
-                <p class="flex items-center gap-1.5 text-ink"><component :is="s.ship_type === 'self' ? Package : Truck" :size="13" class="text-stone-400" />{{ s.ship_type === 'self' ? 'Self-ship' : (s.courier_name || 'Courier') }}</p>
+                <p class="flex items-center gap-1.5 text-ink"><Truck :size="13" class="text-stone-400" />{{ s.courier_name || 'Courier' }}</p>
                 <p v-if="s.awb_number" class="text-xs text-stone-500">{{ s.awb_number }}</p>
               </td>
               <td>
@@ -204,8 +202,8 @@ onBeforeUnmount(() => { clearTimeout(t); document.removeEventListener('visibilit
           <p v-if="s.attention && !['delivered','cancelled'].includes(s.status)" class="mt-1 flex items-center gap-1 text-xs text-amber-700"><AlertTriangle :size="12" />{{ s.attention }}</p>
           <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5 text-xs text-stone-500">
             <span class="flex min-w-0 items-center gap-1.5">
-              <component :is="s.ship_type === 'self' ? Package : Truck" :size="13" class="shrink-0" />
-              <span class="truncate">{{ s.ship_type === 'self' ? 'Self-ship' : (s.courier_name || 'Courier') }}<template v-if="s.awb_number"> · {{ s.awb_number }}</template></span>
+              <Truck :size="13" class="shrink-0" />
+              <span class="truncate">{{ s.courier_name || 'Courier' }}<template v-if="s.awb_number"> · {{ s.awb_number }}</template></span>
             </span>
             <span class="flex shrink-0 items-center gap-1">
               <span v-if="s.payment_method === 'cod'" class="font-medium text-amber-700">COD {{ formatINR(s.cod_amount) }}</span><span v-else>Prepaid</span>

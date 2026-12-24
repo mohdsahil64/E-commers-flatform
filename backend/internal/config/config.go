@@ -29,6 +29,8 @@ type Config struct {
 
 	// Marketplace defaults
 	DefaultCommissionPercent float64
+	// PlatformFee is the flat per-order fee charged to the customer (INR).
+	PlatformFee float64
 	DefaultCurrency          string
 }
 
@@ -66,10 +68,19 @@ func (a AppConfig) AdminURL(subpath string) string {
 
 type DBConfig struct {
 	URL string
+	// ReadURLs is a comma-separated list of read-replica DSNs (optional).
+	// Public catalogue reads go there; everything else uses URL.
+	ReadURLs string
+	// ReadMaxLagSeconds takes a replica out of rotation when it is further
+	// behind the primary than this.
+	ReadMaxLagSeconds int
 }
 
 type RedisConfig struct {
 	URL string
+	// QueueWorkers is how many background e-mail workers this process runs.
+	// Set 0 on API servers when a dedicated cmd/worker process handles jobs.
+	QueueWorkers int
 }
 
 type JWTConfig struct {
@@ -183,10 +194,13 @@ func Load() (*Config, error) {
 			AdminDeskPath: getEnv("ADMIN_DESK_PATH", "/z-ops-k7m2"),
 		},
 		DB: DBConfig{
-			URL: resolveDatabaseURL(),
+			URL:               resolveDatabaseURL(),
+			ReadURLs:          getEnv("DATABASE_READ_URLS", ""),
+			ReadMaxLagSeconds: getEnvInt("DB_READ_MAX_LAG_SECONDS", 10),
 		},
 		Redis: RedisConfig{
-			URL: getEnv("REDIS_URL", "redis://localhost:6379/0"),
+			URL:          getEnv("REDIS_URL", "redis://localhost:6379/0"),
+			QueueWorkers: getEnvInt("QUEUE_WORKERS", 2),
 		},
 		JWT: JWTConfig{
 			AccessSecret:  getEnv("JWT_ACCESS_SECRET", "dev-access-secret"),
@@ -239,6 +253,7 @@ func Load() (*Config, error) {
 			TracesSampleRate: getEnvFloat("SENTRY_TRACES_SAMPLE_RATE", 0.1),
 		},
 		DefaultCommissionPercent: getEnvFloat("DEFAULT_COMMISSION_PERCENT", 12.0),
+		PlatformFee:              getEnvFloat("PLATFORM_FEE", 23.0),
 		DefaultCurrency:          getEnv("DEFAULT_CURRENCY", "INR"),
 	}
 

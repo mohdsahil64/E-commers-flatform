@@ -777,7 +777,7 @@ func slugify(s string) string {
 
 // clientMeta extracts user agent + IP from a Fiber ctx (shared helper).
 func clientMeta(c *fiber.Ctx) (ua, ip string) {
-	return c.Get("User-Agent"), c.IP()
+	return c.Get("User-Agent"), httpx.ClientIP(c)
 }
 
 // blockedError builds the login error for a blocked account, including the

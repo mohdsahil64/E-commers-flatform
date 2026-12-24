@@ -68,6 +68,7 @@ func (r *StorefrontRepository) SitemapLinks(ctx context.Context) ([]sitemapLink,
 		SELECT p.slug, to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
 		FROM products p
 		WHERE p.status = 'approved'
+		  AND (SELECT count(*) FROM product_images pi WHERE pi.product_id = p.id) >= 3
 		  AND p.slug <> ''
 		  AND EXISTS (
 		    SELECT 1 FROM seller_listings sl
@@ -134,7 +135,7 @@ func (r *StorefrontRepository) sitemapQuery(ctx context.Context, q, prefix, freq
 }
 
 func (s *Service) SitemapLinks(ctx context.Context) ([]sitemapLink, error) {
-	return s.store.SitemapLinks(ctx)
+	return s.storeRead().SitemapLinks(ctx)
 }
 
 func (h *Handler) sitemap(c *fiber.Ctx) error {

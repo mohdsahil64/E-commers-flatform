@@ -296,6 +296,10 @@ export interface Variant {
 }
 
 export interface Product {
+  /** Seller list views: number of photos, and whether customers can see it. */
+  image_count?: number
+  is_live?: boolean
+  min_images?: number
   id: string
   title: string
   slug: string
@@ -840,6 +844,49 @@ export interface Settlement {
   net_payable: number
   status: string
   created_at: string
+  seller_name?: string
+  utr_reference?: string
+  processed_at?: string | null
+  item_count?: number
+}
+
+/** One order line inside a settlement. */
+export interface SettlementItem {
+  order_id: string
+  order_number: string
+  product_title: string
+  quantity: number
+  gross_amount: number
+  commission: number
+  shipping: number
+  payment_fee: number
+  net_payable: number
+  delivered_at: string | null
+}
+
+export interface SettlementBank {
+  account_holder: string
+  account_number: string
+  ifsc: string
+  bank_name: string
+  branch: string
+  verified: boolean
+}
+
+export interface SettlementDetail extends Settlement {
+  items: SettlementItem[]
+  bank?: SettlementBank
+}
+
+/** An open settlement with the seller's bank, for the admin payout sheet. */
+export interface PayoutRow extends Settlement {
+  bank?: SettlementBank
+}
+
+export interface BulkSettleResult {
+  id: string
+  ok: boolean
+  error?: string
 }
 
 export interface SettlementSummary {
