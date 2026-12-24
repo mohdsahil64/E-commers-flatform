@@ -85,7 +85,7 @@ export const customerApi = (c: ApiClient) => ({
   setDefaultAddress: (id: string) => c.post<void>(`/customer/addresses/${id}/default`),
   deleteAddress: (id: string) => c.del<void>(`/customer/addresses/${id}`),
 
-  cart: () => c.get<{ items: CartItem[]; subtotal: number; count: number }>('/customer/cart'),
+  cart: () => c.get<{ items: CartItem[]; subtotal: number; mrp_subtotal: number; product_discount_total: number; delivery_total: number; platform_fee: number; grand_total: number; currency: string; count: number; store_policy?: Record<string, string | number> }>('/customer/cart'),
   addToCart: (seller_listing_id: string, quantity = 1) =>
     c.post<void>('/customer/cart/items', { seller_listing_id, quantity }),
   updateCartItem: (listingId: string, quantity: number) =>

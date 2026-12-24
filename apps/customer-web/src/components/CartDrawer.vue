@@ -120,8 +120,15 @@ function viewFullCart() {
               <div>
                 <p class="truncate text-sm font-medium text-ink">{{ item.product_title }}</p>
                 <p class="mt-0.5 text-xs text-stone-500">{{ item.seller_name }}</p>
+                <p v-if="item.size" class="mt-1 text-xs font-medium text-stone-600">Size: {{ item.size }}</p>
               </div>
-              <div class="mt-2 flex items-center justify-between">
+              <div class="mt-2 space-y-1">
+                <div class="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <span class="font-semibold text-ink">{{ formatINR(item.unit_price) }}</span>
+                  <span v-if="item.mrp > item.unit_price" class="text-stone-400 line-through">{{ formatINR(item.mrp) }}</span>
+                  <span v-if="item.unit_discount > 0" class="font-medium text-emerald-600">Save {{ formatINR(item.unit_discount) }} / item</span>
+                </div>
+                <div class="flex items-center justify-between">
                 <div class="flex items-center rounded-md border border-stone-300">
                   <button class="flex h-7 w-7 items-center justify-center text-stone-600 disabled:opacity-30" :disabled="item.quantity <= 1" aria-label="Decrease" @click="changeQty(item, -1)"><Minus :size="13" /></button>
                   <span class="w-8 text-center text-sm">{{ item.quantity }}</span>
@@ -130,6 +137,7 @@ function viewFullCart() {
                 <div class="flex items-center gap-2">
                   <span class="text-sm font-semibold">{{ formatINR(item.line_total) }}</span>
                   <button class="text-stone-400 hover:text-red-500" aria-label="Remove" @click="remove(item)"><Trash2 :size="15" /></button>
+                </div>
                 </div>
               </div>
             </div>
@@ -148,9 +156,29 @@ function viewFullCart() {
 
       <!-- Footer summary -->
       <div v-if="items.length" class="border-t border-stone-200 p-4">
-        <div class="mb-3 flex items-center justify-between text-sm">
-          <span class="text-stone-500">Subtotal</span>
-          <span class="text-base font-semibold text-ink">{{ formatINR(cart.subtotal) }}</span>
+        <div class="mb-3 space-y-2 text-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-stone-500">Total MRP</span>
+            <span>{{ formatINR(cart.mrpSubtotal) }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-stone-500">Discount on MRP</span>
+            <span class="font-medium text-emerald-600">− {{ formatINR(cart.productDiscountTotal) }}</span>
+          </div>
+          <div v-if="cart.platformFee > 0" class="flex items-center justify-between">
+            <span class="text-stone-500">Platform fee</span>
+            <span>{{ formatINR(cart.platformFee) }}</span>
+          </div>
+          <div class="flex items-center justify-between border-t border-stone-100 pt-2">
+            <span class="text-stone-500">Cart Total</span>
+            <span class="text-base font-semibold text-ink">{{ formatINR(cart.subtotal + cart.platformFee) }}</span>
+          </div>
+        </div>
+        <div v-if="cart.storePolicy.dispatch_summary || cart.storePolicy.delivery_summary || cart.storePolicy.return_summary" class="mb-3 space-y-1.5 border-t border-stone-100 pt-3">
+          <p class="text-xs font-semibold text-stone-700">Delivery & return information</p>
+          <p v-if="cart.storePolicy.dispatch_summary" class="text-[11px] leading-relaxed text-stone-500">{{ cart.storePolicy.dispatch_summary }}</p>
+          <p v-if="cart.storePolicy.delivery_summary" class="text-[11px] leading-relaxed text-stone-500">{{ cart.storePolicy.delivery_summary }}</p>
+          <p v-if="cart.storePolicy.return_summary" class="text-[11px] leading-relaxed text-stone-500">{{ cart.storePolicy.return_summary }}</p>
         </div>
         <button class="btn-primary w-full" @click="goCheckout">
           {{ auth.isAuthenticated ? 'Proceed to Checkout' : 'Login to Checkout' }}

@@ -38,6 +38,8 @@ export const useCartStore = defineStore('cart', () => {
   const items = ref<CartItem[]>([])
   const guest = ref<GuestLine[]>(readGuest())
   const loading = ref(false)
+  const serverSummary = ref({ subtotal: 0, mrpSubtotal: 0, productDiscountTotal: 0, deliveryTotal: 0, platformFee: 0, grandTotal: 0 })
+  const storePolicy = ref<Record<string, string | number>>({})
 
   const auth = () => useAuthStore()
 
@@ -61,14 +63,24 @@ export const useCartStore = defineStore('cart', () => {
           seller_name: g.seller_name,
           quantity: g.quantity,
           unit_price: g.unit_price,
+          mrp: g.unit_price,
+          unit_discount: 0,
+          line_discount: 0,
           available_quantity: g.available_quantity,
           line_total: g.unit_price * g.quantity,
         }))
   )
 
-  const subtotal = computed(() =>
-    lines.value.reduce((s, i) => s + i.line_total, 0)
-  )
+  const subtotal = computed(() => auth().isAuthenticated
+    ? serverSummary.value.subtotal
+    : lines.value.reduce((s, i) => s + i.line_total, 0))
+  const mrpSubtotal = computed(() => auth().isAuthenticated
+    ? serverSummary.value.mrpSubtotal
+    : lines.value.reduce((s, i) => s + i.mrp * i.quantity, 0))
+  const productDiscountTotal = computed(() => auth().isAuthenticated
+    ? serverSummary.value.productDiscountTotal
+    : lines.value.reduce((s, i) => s + i.line_discount, 0))
+  const platformFee = computed(() => auth().isAuthenticated ? serverSummary.value.platformFee : 0)
 
   async function refresh() {
     if (!auth().isAuthenticated) return
@@ -76,6 +88,15 @@ export const useCartStore = defineStore('cart', () => {
     try {
       const res = await customer.cart()
       items.value = res.items || []
+      serverSummary.value = {
+        subtotal: res.subtotal || 0,
+        mrpSubtotal: res.mrp_subtotal || 0,
+        productDiscountTotal: res.product_discount_total || 0,
+        deliveryTotal: res.delivery_total || 0,
+        platformFee: res.platform_fee || 0,
+        grandTotal: res.grand_total || 0,
+      }
+      storePolicy.value = res.store_policy && typeof res.store_policy === "object" ? res.store_policy : {}
     } finally {
       loading.value = false
     }
@@ -146,7 +167,7 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   return {
-    items, guest, loading, count, lines, subtotal,
+    items, guest, loading, count, lines, subtotal, mrpSubtotal, productDiscountTotal, platformFee, storePolicy,
     refresh, add, updateQty, remove, removeByListing, mergeGuestIntoServer, clearGuest,
   }
 })
