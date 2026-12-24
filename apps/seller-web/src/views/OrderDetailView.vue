@@ -11,7 +11,7 @@ import { formatINR, formatDate, orderStatusLabel, extractApiError, BRAND } from 
 
 interface Shipment {
   id: string; order_id: string; ship_type: string; awb_number: string
-  courier_name: string; status: string; tracking_url: string
+  courier_name: string; status: string; tracking_url: string; label_url?: string
 }
 interface HistoryEvent { from_status: string; to_status: string; note: string; created_at: string }
 
@@ -113,8 +113,18 @@ async function submitCancel() {
 
 async function downloadLabel() {
   if (!shipment.value) return
+  // Open a tab synchronously so Safari/iOS does not block the provider PDF
+  // after the authenticated API request completes.
+  const labelTab = shipment.value.ship_type === 'courier' ? window.open('about:blank', '_blank') : null
   busy.value = true; error.value = ''
   try {
+    if (shipment.value.ship_type === 'courier') {
+      const result = await seller.courierLabelURL(shipment.value.id)
+      if (!result?.label_url || !/^https:\/\//i.test(result.label_url)) throw new Error('Courier did not return a valid HTTPS shipping label URL.')
+      if (labelTab) labelTab.location.href = result.label_url
+      else window.location.href = result.label_url
+      return
+    }
     const blob = await api.getBlob(seller.labelURL(shipment.value.id))
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -122,7 +132,10 @@ async function downloadLabel() {
     a.download = `zolido-label-${order.value?.order_number || 'order'}.pdf`
     document.body.appendChild(a); a.click(); a.remove()
     URL.revokeObjectURL(url)
-  } catch (e) { error.value = extractApiError(e) } finally { busy.value = false }
+  } catch (e) {
+    if (labelTab && !labelTab.closed) labelTab.close()
+    error.value = extractApiError(e)
+  } finally { busy.value = false }
 }
 
 function printSlip() { window.print() }
@@ -160,7 +173,7 @@ onMounted(async () => { await load(); loading.value = false })
         <span :class="['badge px-3 py-1', isCancelled ? 'badge-red' : currentStage === 'delivered' ? 'badge-green' : 'badge-blue']">
           {{ isCancelled ? 'Cancelled' : STAGE_LABEL[currentStage] || orderStatusLabel(order.status) }}
         </span>
-        <button class="btn-ghost btn-sm" @click="printSlip"><Printer :size="14" /> <span class="hidden xs:inline">Slip</span></button>
+        <button class="btn-ghost btn-sm" @click="printSlip"><Printer :size="14" /> <span class="hidden xs:inline">Packing Slip</span></button>
       </div>
     </div>
 
@@ -240,6 +253,9 @@ onMounted(async () => { await load(); loading.value = false })
             <button v-if="shipment.ship_type === 'self'" class="btn-ghost btn-sm" :disabled="busy" @click="downloadLabel">
               <FileText :size="14" /> Download Label
             </button>
+            <button v-if="shipment.ship_type !== 'self' && shipment.awb_number" class="btn-ghost btn-sm" :disabled="busy" @click="downloadLabel">
+              <FileText :size="14" /> Download Shipping Label
+            </button>
             <a v-if="shipment.tracking_url" :href="shipment.tracking_url" target="_blank" rel="noopener" class="btn-ghost btn-sm">
               <Truck :size="14" /> Track
             </a>
@@ -258,7 +274,7 @@ onMounted(async () => { await load(); loading.value = false })
     <!-- ── PRINT HEADER ── -->
     <div class="hidden print:block mb-6 border-b border-stone-300 pb-4">
       <div class="flex items-center justify-between">
-        <div><p class="text-xl font-bold">{{ BRAND }}</p><p class="text-sm">Packing Slip</p></div>
+        <div><p class="text-xl font-bold">{{ BRAND }}</p><p class="text-sm">Packing Slip · Order copy</p></div>
         <div class="text-right text-sm"><p class="font-semibold">{{ order.order_number }}</p><p>{{ formatDate(order.placed_at || order.created_at) }}</p></div>
       </div>
     </div>

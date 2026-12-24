@@ -37,6 +37,7 @@ func (h *Handler) RegisterSeller(r fiber.Router) {
 	r.Post("/shipments/:id/cancel", h.cancel)
 	r.Post("/shipments/:id/refresh", h.sellerRefresh)
 	r.Get("/shipments/:id/label", h.label) // self-ship label PDF
+	r.Get("/shipments/:id/courier-label", h.courierLabel)
 	r.Get("/shipments/:id/track", h.track)
 }
 
@@ -286,6 +287,19 @@ func (h *Handler) label(c *fiber.Ctx) error {
 	c.Set("Content-Type", "application/pdf")
 	c.Set("Content-Disposition", `attachment; filename="zolido-label-`+data.OrderNumber+`.pdf"`)
 	return c.Send(pdf)
+}
+
+// courierLabel resolves the real provider label for the seller's existing shipment.
+func (h *Handler) courierLabel(c *fiber.Ctx) error {
+	sellerID, err := h.sellerID(c)
+	if err != nil {
+		return err
+	}
+	url, err := h.svc.CourierLabelURL(c.Context(), c.Params("id"), sellerID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, fiber.Map{"label_url": url})
 }
 
 func (h *Handler) track(c *fiber.Ctx) error {
