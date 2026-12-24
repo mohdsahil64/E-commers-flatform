@@ -355,8 +355,12 @@ export interface CartItem {
   sku: string
   image: string
   seller_name: string
+  size?: string
   quantity: number
   unit_price: number
+  mrp: number
+  unit_discount: number
+  line_discount: number
   available_quantity: number
   line_total: number
   /** Whether the seller of this item offers Cash on Delivery. */
@@ -421,6 +425,7 @@ export interface Order {
   discount_total: number
   tax_total: number
   shipping_total: number
+  platform_fee_total: number
   grand_total: number
   ship_contact_name: string
   ship_contact_phone: string

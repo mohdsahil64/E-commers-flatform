@@ -310,7 +310,8 @@ onMounted(async () => { await load(); loading.value = false })
       <div class="card p-4 no-print">
         <div class="mb-2 flex items-center gap-2"><FileText :size="16" class="text-stone-500" /><h2 class="text-h4">Earnings</h2></div>
         <div class="space-y-2 text-sm">
-          <div class="flex justify-between"><span class="text-stone-500">Order total</span><span>{{ formatINR(order.grand_total) }}</span></div>
+          <div class="flex justify-between"><span class="text-stone-500">Customer order total</span><span>{{ formatINR(order.grand_total) }}</span></div>
+          <div v-if="(order.platform_fee_total || 0) > 0" class="flex justify-between"><span class="text-stone-500">Platform fee (customer-paid)</span><span>{{ formatINR(order.platform_fee_total || 0) }}</span></div>
           <div class="flex justify-between border-t border-stone-100 pt-2 font-semibold"><span>Your payable</span><span>{{ formatINR(sellerTotal) }}</span></div>
         </div>
       </div>

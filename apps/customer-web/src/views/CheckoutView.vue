@@ -101,8 +101,9 @@ const appliedCoupon  = ref<{ code: string; discount: number } | null>(null)
 const couponBusy     = ref(false)
 const couponError    = ref('')
 
+const platformFee    = computed(() => cart.platformFee || 0)
 const payableTotal   = computed(() =>
-  Math.max(0, cartSubtotal.value + shipping.value - (appliedCoupon.value?.discount || 0)),
+  Math.max(0, cartSubtotal.value + shipping.value + platformFee.value - (appliedCoupon.value?.discount || 0)),
 )
 
 // A coupon is eligible when the current subtotal meets its minimum order.
@@ -428,7 +429,7 @@ function addrLine(a: Address): string {
           </p>
         </section>
 
-        <CheckoutPriceSummary :subtotal="cartSubtotal" :total="payableTotal" :coupon="appliedCoupon" />
+        <CheckoutPriceSummary :subtotal="cartSubtotal" :platform-fee="platformFee" :total="payableTotal" :coupon="appliedCoupon" />
 
         <button class="btn-primary w-full" @click="goToPayment">
           Continue to payment <ChevronRight :size="16" />
@@ -553,7 +554,7 @@ function addrLine(a: Address): string {
           <p v-if="error" class="mt-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">{{ error }}</p>
         </section>
 
-        <CheckoutPriceSummary :subtotal="cartSubtotal" :total="payableTotal" :coupon="appliedCoupon" />
+        <CheckoutPriceSummary :subtotal="cartSubtotal" :platform-fee="platformFee" :total="payableTotal" :coupon="appliedCoupon" />
 
         <button class="btn-primary w-full" @click="step = 3">
           Continue to review <ChevronRight :size="16" />
@@ -630,7 +631,7 @@ function addrLine(a: Address): string {
           </div>
         </section>
 
-        <CheckoutPriceSummary :subtotal="cartSubtotal" :total="payableTotal" :coupon="appliedCoupon" />
+        <CheckoutPriceSummary :subtotal="cartSubtotal" :platform-fee="platformFee" :total="payableTotal" :coupon="appliedCoupon" />
 
         <p v-if="error" class="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">{{ error }}</p>
 
