@@ -231,6 +231,7 @@ export const sellerApi = (c: ApiClient) => ({
   markShipped: (id: string) => c.post<void>(`/seller/shipments/${id}/mark-shipped`),
   markDelivered: (id: string) => c.post<void>(`/seller/shipments/${id}/mark-delivered`),
   labelURL: (id: string) => `/seller/shipments/${id}/label`,
+  courierLabelURL: (id: string) => c.get<{ label_url: string }>(`/seller/shipments/${id}/courier-label`),
   trackShipment: (id: string) => c.get<unknown[]>(`/seller/shipments/${id}/track`),
 
   returns: () => c.get<ReturnRecord[]>('/seller/returns').then((r) => r ?? []),
