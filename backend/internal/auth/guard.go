@@ -98,18 +98,18 @@ func (g *LoginGuard) Fail(ctx context.Context, portal, account, ip string) {
 	if g.kv.exists(ctx, gp+"attack") {
 		pairMax, ipMax = 3, 10
 	}
-	if n := g.kv.incr(ctx, gp+"f:pair:"+acc+"|"+ip, g.window); n >= pairMax {
+	if n := g.kv.incr(ctx, gp+"f:pair:"+acc+"|"+ip, g.window); n >= int64(pairMax) {
 		g.kv.set(ctx, gp+"lock:pair:"+acc+"|"+ip, g.pairLock)
 		g.kv.del(ctx, gp+"f:pair:"+acc+"|"+ip)
 	}
-	if n := g.kv.incr(ctx, gp+"f:acc:"+acc, g.window); n >= g.accountMax {
+	if n := g.kv.incr(ctx, gp+"f:acc:"+acc, g.window); n >= int64(g.accountMax) {
 		if !g.kv.exists(ctx, gp+"lock:acc:"+acc) {
 			g.logger.Warn("login guard: account protected (many failed sign-ins)", "account", acc)
 		}
 		g.kv.set(ctx, gp+"lock:acc:"+acc, g.accountLock)
 		g.kv.del(ctx, gp+"f:acc:"+acc)
 	}
-	if n := g.kv.incr(ctx, gp+"f:ip:"+ip, g.window); n >= ipMax {
+	if n := g.kv.incr(ctx, gp+"f:ip:"+ip, g.window); n >= int64(ipMax) {
 		g.logger.Warn("login guard: IP blocked (many failed sign-ins)", "ip", ip)
 		g.kv.set(ctx, gp+"lock:ip:"+ip, g.ipLock)
 		g.kv.del(ctx, gp+"f:ip:"+ip)
