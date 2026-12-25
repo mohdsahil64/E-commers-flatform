@@ -2,16 +2,20 @@
 import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ChevronLeft, Truck, Printer, Package, CheckCircle, MapPin, FileText,
-  X, Check, Loader2, Ban, Copy,
+  ChevronLeft, Truck, Package, MapPin, FileText,
+  X, Check, Loader2, Ban, Copy, MapPinned,
 } from 'lucide-vue-next'
 import type { Order } from '@zolido/types'
-import { seller, api } from '@/api'
-import { formatINR, formatDate, orderStatusLabel, extractApiError, BRAND } from '@zolido/shared'
+import { seller } from '@/api'
+import TrackModal from '@/components/TrackModal.vue'
+import { useShipmentLabel } from '@/composables/useShipmentLabel'
+import {
+  formatINR, formatDate, orderStatusLabel, extractApiError, shipmentStatusLabel, shipmentBadgeClass,
+} from '@zolido/shared'
 
 interface Shipment {
   id: string; order_id: string; ship_type: string; awb_number: string
-  courier_name: string; status: string; tracking_url: string; label_url?: string
+  courier_name: string; status: string
 }
 interface HistoryEvent { from_status: string; to_status: string; note: string; created_at: string }
 
@@ -26,6 +30,8 @@ const error   = ref('')
 const busy    = ref(false)
 const showCancel = ref(false)
 const cancelReason = ref('')
+const trackId = ref<string | null>(null)
+const copied = ref(false)
 
 // Allowed item-status advances a seller performs (pre-shipment).
 const nextStatuses: Record<string, string> = {
@@ -57,8 +63,11 @@ async function load() {
 const items = computed(() => order.value?.items || [])
 const currentStage = computed(() => {
   if (!items.value.length) return 'confirmed'
+  // Once a shipment exists the stage follows the real courier status.
   if (shipment.value?.status === 'delivered' || items.value.every(i => i.item_status === 'delivered')) return 'delivered'
-  if (shipment.value) return items.value.every(i => ['shipped','out_for_delivery','delivered','in_transit'].includes(i.item_status)) ? 'shipped' : 'ready_to_ship'
+  if (shipment.value) {
+    return ['picked_up', 'in_transit', 'out_for_delivery', 'rto', 'failed'].includes(shipment.value.status) ? 'shipped' : 'ready_to_ship'
+  }
   // Pre-shipment: lowest item stage.
   let idx = STAGES.length
   for (const it of items.value) {
@@ -101,8 +110,6 @@ function advance()      {
     `Items moved to ${to.replace('_', ' ')}.`)
 }
 function shipCourier()  { act(() => seller.createShipment(order.value!.id), 'Shipment booked — AWB assigned & customer notified.') }
-function shipSelf()     { act(() => seller.selfShip(order.value!.id), 'Self-ship created. Download & affix the label, then deliver.') }
-function markDelivered(){ if (shipment.value) act(() => seller.markDelivered(shipment.value!.id), 'Order marked as delivered.') }
 
 async function submitCancel() {
   if (!cancelReason.value.trim()) { error.value = 'Please enter a cancellation reason.'; return }
@@ -111,39 +118,35 @@ async function submitCancel() {
   cancelReason.value = ''
 }
 
+// Shiprocket label: opens the browser print dialog directly.
+const { labelBusyId, labelError, openLabel } = useShipmentLabel()
 async function downloadLabel() {
   if (!shipment.value) return
-  // Open a tab synchronously so Safari/iOS does not block the provider PDF
-  // after the authenticated API request completes.
-  const labelTab = shipment.value.ship_type === 'courier' ? window.open('about:blank', '_blank') : null
-  busy.value = true; error.value = ''
-  try {
-    if (shipment.value.ship_type === 'courier') {
-      const result = await seller.courierLabelURL(shipment.value.id)
-      if (!result?.label_url || !/^https:\/\//i.test(result.label_url)) throw new Error('Courier did not return a valid HTTPS shipping label URL.')
-      if (labelTab) labelTab.location.href = result.label_url
-      else window.location.href = result.label_url
-      return
-    }
-    const blob = await api.getBlob(seller.labelURL(shipment.value.id))
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `zolido-label-${order.value?.order_number || 'order'}.pdf`
-    document.body.appendChild(a); a.click(); a.remove()
-    URL.revokeObjectURL(url)
-  } catch (e) {
-    if (labelTab && !labelTab.closed) labelTab.close()
-    error.value = extractApiError(e)
-  } finally { busy.value = false }
+  error.value = ''
+  await openLabel(shipment.value.id)
+  if (labelError.value) error.value = labelError.value
 }
 
-function printSlip() { window.print() }
-function copyAwb() { if (shipment.value?.awb_number) navigator.clipboard?.writeText(shipment.value.awb_number) }
+async function copyAwb() {
+  if (!shipment.value?.awb_number) return
+  try { await navigator.clipboard?.writeText(shipment.value.awb_number); copied.value = true; setTimeout(() => { copied.value = false }, 1500) }
+  catch { /* clipboard blocked */ }
+}
+
+// Pull the real status from Shiprocket when the page opens, then reload.
+async function syncFromCourier() {
+  const s = shipment.value
+  if (!s || !s.awb_number || ['delivered', 'cancelled', 'rto'].includes(s.status)) return
+  try { await seller.refreshShipment(s.id); await load() } catch { /* keep stored status */ }
+}
 
 const sellerTotal = computed(() => items.value.reduce((a, i) => a + i.seller_payable, 0))
+const salesTotal = computed(() => items.value.reduce((a, i) => a + (i.gross_amount || 0), 0))
+const commissionTotal = computed(() => items.value.reduce((a, i) => a + (i.commission_amount || 0), 0))
+// Anything else taken off the sale (so the three lines always add up).
+const otherDeductions = computed(() => salesTotal.value - commissionTotal.value - sellerTotal.value)
 
-onMounted(async () => { await load(); loading.value = false })
+onMounted(async () => { await load(); loading.value = false; syncFromCourier() })
 </script>
 
 <template>
@@ -169,28 +172,25 @@ onMounted(async () => { await load(); loading.value = false })
         <h1 class="text-xl font-semibold text-ink sm:text-2xl">{{ order.order_number }}</h1>
         <p class="mt-0.5 text-sm text-stone-500">Placed {{ formatDate(order.placed_at || order.created_at) }}</p>
       </div>
-      <div class="flex items-center gap-2">
-        <span :class="['badge px-3 py-1', isCancelled ? 'badge-red' : currentStage === 'delivered' ? 'badge-green' : 'badge-blue']">
-          {{ isCancelled ? 'Cancelled' : STAGE_LABEL[currentStage] || orderStatusLabel(order.status) }}
-        </span>
-        <button class="btn-ghost btn-sm" @click="printSlip"><Printer :size="14" /> <span class="hidden xs:inline">Packing Slip</span></button>
-      </div>
+      <span :class="['badge px-3 py-1', isCancelled ? 'badge-red' : currentStage === 'delivered' ? 'badge-green' : 'badge-blue']">
+        {{ isCancelled ? 'Cancelled' : shipment ? shipmentStatusLabel(shipment.status, shipment.ship_type) : STAGE_LABEL[currentStage] || orderStatusLabel(order.status) }}
+      </span>
     </div>
 
     <!-- Fulfilment stepper -->
-    <div v-if="!isCancelled" class="no-print mb-5 flex items-center gap-1 overflow-x-auto pb-1">
-      <template v-for="(st, i) in STAGES" :key="st">
-        <div class="flex shrink-0 flex-col items-center gap-1">
+    <div v-if="!isCancelled" class="no-print mb-5 rounded-xl border border-stone-200 bg-white px-2 py-3 sm:px-4">
+      <ol class="flex items-start">
+        <li v-for="(st, i) in STAGES" :key="st" class="relative flex flex-1 flex-col items-center text-center">
+          <span v-if="i > 0" :class="['absolute right-1/2 top-3.5 h-0.5 w-full', i <= stageIndex ? 'bg-emerald-400' : 'bg-stone-200']" aria-hidden="true" />
           <span :class="[
-            'flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold',
-            i < stageIndex ? 'bg-emerald-100 text-emerald-700' : i === stageIndex ? 'bg-ink text-white' : 'bg-stone-100 text-stone-400'
+            'relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold',
+            i < stageIndex ? 'bg-emerald-500 text-white' : i === stageIndex ? 'bg-ink text-white' : 'border border-stone-200 bg-white text-stone-400'
           ]">
-            <Check v-if="i < stageIndex" :size="13" /><span v-else>{{ i + 1 }}</span>
+            <Check v-if="i < stageIndex || (i === stageIndex && currentStage === 'delivered')" :size="13" /><span v-else>{{ i + 1 }}</span>
           </span>
-          <span :class="['text-[10px]', i <= stageIndex ? 'text-ink' : 'text-stone-400']">{{ STAGE_LABEL[st] }}</span>
-        </div>
-        <div v-if="i < STAGES.length - 1" :class="['h-px w-6 shrink-0 sm:flex-1', i < stageIndex ? 'bg-emerald-300' : 'bg-stone-200']" />
-      </template>
+          <span :class="['mt-1.5 px-0.5 text-[10px] leading-tight sm:text-xs', i === stageIndex ? 'font-semibold text-ink' : i < stageIndex ? 'text-stone-600' : 'text-stone-400']">{{ STAGE_LABEL[st] }}</span>
+        </li>
+      </ol>
     </div>
 
     <!-- Messages -->
@@ -199,7 +199,7 @@ onMounted(async () => { await load(); loading.value = false })
 
     <!-- ── ACTION ZONE (context-aware) ── -->
     <div v-if="!isCancelled" class="no-print mb-5 rounded-xl border border-stone-200 bg-white p-4">
-      <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Next step</p>
+      <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-400">{{ shipment && !isNew && !advanceState && !canShip ? 'Shipment' : 'Next step' }}</p>
 
       <!-- New order: accept or cancel -->
       <template v-if="isNew">
@@ -226,57 +226,41 @@ onMounted(async () => { await load(); loading.value = false })
 
       <!-- Ready to ship: choose shipping method -->
       <template v-else-if="canShip">
-        <p class="mb-3 text-sm text-stone-600">Choose how you'll ship this order.</p>
-        <div class="grid gap-2 sm:grid-cols-2">
-          <button class="btn-primary" :disabled="busy" @click="shipCourier">
-            <Truck :size="15" /> Ship via Courier
-          </button>
-          <button class="btn-ghost" :disabled="busy" @click="shipSelf">
-            <Package :size="15" /> Self-Ship
-          </button>
-        </div>
-        <p class="mt-2 text-xs text-stone-400">Courier assigns an AWB automatically. Self-ship prints a label you affix and deliver yourself.</p>
+        <p class="mb-3 text-sm text-stone-600">Packed and ready. Book the courier pickup.</p>
+        <button class="btn-primary w-full sm:w-auto" :disabled="busy" @click="shipCourier">
+          <Loader2 v-if="busy" :size="15" class="animate-spin" /><Truck v-else :size="15" /> Ship via Shiprocket
+        </button>
+        <p class="mt-2 text-xs text-stone-400">Shiprocket books an AWB and pickup, and status then updates by itself.</p>
       </template>
 
       <!-- Shipment exists -->
       <template v-else-if="shipment">
         <div class="rounded-lg border border-stone-200 bg-stone-50 p-3">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span class="font-medium">{{ shipment.ship_type === 'self' ? 'Self-Ship' : shipment.courier_name || 'Courier' }}</span>
-            <span v-if="shipment.awb_number" class="inline-flex items-center gap-1 text-stone-600">
-              AWB: <span class="font-medium text-ink">{{ shipment.awb_number }}</span>
-              <button class="text-stone-400 hover:text-ink" aria-label="Copy AWB" @click="copyAwb"><Copy :size="12" /></button>
-            </span>
-            <span class="text-stone-600">Status: <span class="font-medium capitalize text-ink">{{ (shipment.status || '').replace(/_/g,' ') }}</span></span>
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-sm font-medium text-ink"><Truck :size="14" class="text-stone-400" />{{ shipment.courier_name || 'Courier' }}</span>
+            <span :class="['badge', shipmentBadgeClass(shipment.status)]">{{ shipmentStatusLabel(shipment.status, shipment.ship_type) }}</span>
           </div>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <button v-if="shipment.ship_type === 'self'" class="btn-ghost btn-sm" :disabled="busy" @click="downloadLabel">
-              <FileText :size="14" /> Download Label
+          <p v-if="shipment.awb_number" class="mt-2 flex items-center gap-1.5 text-sm text-stone-600">
+            AWB <span class="break-all font-medium text-ink">{{ shipment.awb_number }}</span>
+            <button type="button" class="shrink-0 text-stone-400 hover:text-ink" :aria-label="copied ? 'Copied' : 'Copy AWB'" @click="copyAwb">
+              <Check v-if="copied" :size="13" class="text-emerald-600" /><Copy v-else :size="13" />
             </button>
-            <button v-if="shipment.ship_type !== 'self' && shipment.awb_number" class="btn-ghost btn-sm" :disabled="busy" @click="downloadLabel">
-              <FileText :size="14" /> Download Shipping Label
+          </p>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            <button class="btn-ghost btn-sm justify-center" :disabled="!!labelBusyId" @click="downloadLabel">
+              <Loader2 v-if="labelBusyId" :size="14" class="animate-spin" /><FileText v-else :size="14" /> Print Label
             </button>
-            <a v-if="shipment.tracking_url" :href="shipment.tracking_url" target="_blank" rel="noopener" class="btn-ghost btn-sm">
-              <Truck :size="14" /> Track
-            </a>
-            <button v-if="shipment.status !== 'delivered'" class="btn-primary btn-sm" :disabled="busy" @click="markDelivered">
-              <CheckCircle :size="14" /> Mark Delivered
+            <button class="btn-primary btn-sm justify-center" @click="trackId = shipment.id">
+              <MapPinned :size="14" /> Track
             </button>
           </div>
+          <p class="mt-2 text-[11px] text-stone-400">Status updates automatically from Shiprocket.</p>
         </div>
       </template>
 
       <template v-else>
         <p class="text-sm text-stone-500">No action needed right now.</p>
       </template>
-    </div>
-
-    <!-- ── PRINT HEADER ── -->
-    <div class="hidden print:block mb-6 border-b border-stone-300 pb-4">
-      <div class="flex items-center justify-between">
-        <div><p class="text-xl font-bold">{{ BRAND }}</p><p class="text-sm">Packing Slip · Order copy</p></div>
-        <div class="text-right text-sm"><p class="font-semibold">{{ order.order_number }}</p><p>{{ formatDate(order.placed_at || order.created_at) }}</p></div>
-      </div>
     </div>
 
     <!-- Items -->
@@ -310,7 +294,12 @@ onMounted(async () => { await load(); loading.value = false })
       <div class="card p-4 no-print">
         <div class="mb-2 flex items-center gap-2"><FileText :size="16" class="text-stone-500" /><h2 class="text-h4">Earnings</h2></div>
         <div class="space-y-2 text-sm">
-          <div class="flex justify-between"><span class="text-stone-500">Order total</span><span>{{ formatINR(order.grand_total) }}</span></div>
+          <!-- Only this seller's own items: the customer's grand total also holds
+               other sellers' items, tax, delivery and the platform fee, which are
+               not the seller's money. -->
+          <div class="flex justify-between"><span class="text-stone-500">Your items total</span><span>{{ formatINR(salesTotal) }}</span></div>
+          <div class="flex justify-between"><span class="text-stone-500">Commission</span><span class="text-red-600">- {{ formatINR(commissionTotal) }}</span></div>
+          <div v-if="otherDeductions > 0.009" class="flex justify-between"><span class="text-stone-500">Other charges</span><span class="text-red-600">- {{ formatINR(otherDeductions) }}</span></div>
           <div class="flex justify-between border-t border-stone-100 pt-2 font-semibold"><span>Your payable</span><span>{{ formatINR(sellerTotal) }}</span></div>
         </div>
       </div>
@@ -328,6 +317,8 @@ onMounted(async () => { await load(); loading.value = false })
         </li>
       </ol>
     </section>
+
+    <TrackModal :id="trackId" @close="trackId = null" @changed="load" />
 
     <!-- ── Cancel modal ── -->
     <transition name="fade">
