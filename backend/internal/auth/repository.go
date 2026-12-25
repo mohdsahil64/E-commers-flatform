@@ -280,6 +280,13 @@ func (r *Repository) ConsumePasswordReset(ctx context.Context, tokenHash, userID
 	})
 }
 
+// UpdatePasswordHash replaces a user's stored hash (used to upgrade bcrypt
+// hashes to Argon2id after a successful sign-in).
+func (r *Repository) UpdatePasswordHash(ctx context.Context, userID, hash string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2`, hash, userID)
+	return err
+}
+
 // Pool exposes the underlying pool for transactional operations in services
 // that need to create a user + profile atomically.
 func (r *Repository) Pool() *pgxpool.Pool { return r.pool }

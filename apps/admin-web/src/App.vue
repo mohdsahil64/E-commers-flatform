@@ -12,6 +12,10 @@ const bare = computed(() => route.name === 'login')
   <RouteLoader />
   <RouterView v-if="bare" />
   <AdminLayout v-else>
-    <RouterView />
+    <RouterView v-slot="{ Component, route: r }">
+      <Transition name="page" mode="out-in">
+        <component :is="Component" :key="r.path" />
+      </Transition>
+    </RouterView>
   </AdminLayout>
 </template>

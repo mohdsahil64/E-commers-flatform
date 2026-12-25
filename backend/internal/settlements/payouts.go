@@ -30,16 +30,39 @@ func (s *Service) PayoutSheet(ctx context.Context) ([]PayoutRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One query for every seller's primary bank account (was one query per row).
+	ids := make([]string, 0, len(list))
+	for _, st := range list {
+		ids = append(ids, st.SellerID)
+	}
+	banks := map[string]BankAccount{}
+	if len(ids) > 0 {
+		rows, err := s.repo.pool.Query(ctx, `
+			SELECT DISTINCT ON (seller_id) seller_id::text,
+			       account_holder, account_number, ifsc, bank_name, branch, verified
+			FROM seller_bank_accounts WHERE seller_id = ANY($1)
+			ORDER BY seller_id, is_primary DESC, created_at DESC`, ids)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var sid string
+			var b BankAccount
+			if err := rows.Scan(&sid, &b.AccountHolder, &b.AccountNumber, &b.IFSC, &b.BankName, &b.Branch, &b.Verified); err != nil {
+				return nil, err
+			}
+			banks[sid] = b
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]PayoutRow, 0, len(list))
 	for _, st := range list {
 		row := PayoutRow{Settlement: st}
-		var b BankAccount
-		err := s.repo.pool.QueryRow(ctx, `
-			SELECT account_holder, account_number, ifsc, bank_name, branch, verified
-			FROM seller_bank_accounts WHERE seller_id = $1
-			ORDER BY is_primary DESC, created_at DESC LIMIT 1`, st.SellerID).
-			Scan(&b.AccountHolder, &b.AccountNumber, &b.IFSC, &b.BankName, &b.Branch, &b.Verified)
-		if err == nil {
+		if b, ok := banks[st.SellerID]; ok {
+			b := b
 			row.Bank = &b
 		}
 		out = append(out, row)

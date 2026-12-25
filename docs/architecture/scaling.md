@@ -20,6 +20,9 @@ Is doc mein samjhaya hai ki site ko fast aur zyada users ke liye ready rakhne ke
     └───────────┘   └───────────┘
 ```
 
+> **Redis optional hai.** Redis ke bina app ek hi API server par chalta hai (OTP, rate limits, login guard, live chat aur email sab server ki memory mein). `deploy.sh` ka default `USE_REDIS=0` yahi karta hai. Kai API copies (load balancer) tabhi safe hain jab Redis ho (`/etc/zolido/deploy.conf` mein `USE_REDIS=1`). Load balancer ke bina bhi indexes, read replicas, circuit breaker aur idempotency keys kaam karte hain, kyunki woh Postgres par hain.
+
+
 ## 1. Database indexing (fast load)
 
 **Kya hai:** index ek kitaab ki "index page" jaisa hai. Index ke bina Postgres ko poori table padhni padti hai (jaise 1 lakh orders mein se ek customer ke orders dhoondhna). Index ke saath woh seedha sahi rows par jata hai, aur rows pehle se sorted milti hain (newest first).

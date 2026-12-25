@@ -9,6 +9,7 @@ import (
 
 	"github.com/zolido/backend/internal/auth"
 	"github.com/zolido/backend/internal/httpx"
+	"github.com/zolido/backend/internal/idempotency"
 	"github.com/zolido/backend/internal/labelpdf"
 	"github.com/zolido/backend/internal/sellers"
 )
@@ -36,7 +37,7 @@ func (h *Handler) RegisterCustomer(r fiber.Router) {
 	checkoutLimit := httpx.KeyLimiter(8, time.Minute, userKey,
 		"Too many checkout attempts. Please try again shortly.")
 	r.Post("/checkout/preview", checkoutLimit, h.checkoutPreview)
-	r.Post("/checkout", checkoutLimit, h.checkout)
+	r.Post("/checkout", checkoutLimit, idempotency.Guard(), h.checkout)
 	r.Get("/orders", h.customerList)
 	r.Get("/orders/:id", h.customerGet)
 	r.Get("/orders/:id/history", h.history)

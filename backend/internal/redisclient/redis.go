@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -20,6 +21,11 @@ type Client struct {
 // If Redis is unavailable, it returns a no-op client (nil rdb) so the app
 // can still start without a Redis instance (dev/bypass mode).
 func Connect(ctx context.Context, url string) (*Client, error) {
+	// REDIS_URL empty or "off": run without Redis (single API server). Skips the
+	// connection attempt, so startup is not delayed by a failed ping.
+	if u := strings.TrimSpace(url); u == "" || strings.EqualFold(u, "off") {
+		return &Client{rdb: nil}, nil
+	}
 	opt, err := redis.ParseURL(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse redis url: %w", err)

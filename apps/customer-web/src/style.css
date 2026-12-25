@@ -238,3 +238,13 @@ img, video, canvas, svg {
   header, footer, aside, nav { display: none !important; }
   body { background: white !important; color: black !important; }
 }
+
+
+/* Smooth page transitions (short fade + 4px rise; disabled by reduced-motion above) */
+.page-enter-active, .page-leave-active { transition: opacity 140ms ease, transform 140ms ease; }
+.page-enter-from { opacity: 0; transform: translateY(4px); }
+.page-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-active, .page-leave-active { transition: none; }
+  .page-enter-from, .page-leave-to { transform: none; }
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/zolido/backend/internal/circuit"
 	"io"
 	"log/slog"
 	"net/http"
@@ -37,7 +38,7 @@ func NewAPIHomeOTPSender(apiKey, baseURL string, logger *slog.Logger) OTPSender 
 	return &apiHomeOTPSender{
 		apiKey:  apiKey,
 		baseURL: baseURL,
-		client:  &http.Client{Timeout: 10 * time.Second},
+		client:  &http.Client{Timeout: 10 * time.Second, Transport: circuit.New("sms", 5, 30*time.Second).Transport(nil)},
 		logger:  logger,
 	}
 }

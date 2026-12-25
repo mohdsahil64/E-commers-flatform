@@ -7,6 +7,7 @@ import (
 
 	"github.com/zolido/backend/internal/auth"
 	"github.com/zolido/backend/internal/httpx"
+	"github.com/zolido/backend/internal/idempotency"
 )
 
 // Handler exposes payment endpoints.
@@ -25,7 +26,7 @@ func (h *Handler) RegisterCustomer(r fiber.Router) {
 	}
 	payLimit := httpx.KeyLimiter(15, time.Minute, userKey,
 		"Too many payment attempts. Please try again shortly.")
-	r.Post("/orders/:orderId/pay", payLimit, h.initiate)
+	r.Post("/orders/:orderId/pay", payLimit, idempotency.Guard(), h.initiate)
 	r.Post("/payments/verify", payLimit, h.verify)
 	// Dev-only shortcut to complete a mock-gateway payment end-to-end (no-op on
 	// real providers). Lets the customer portal finish the online flow without a

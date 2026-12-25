@@ -50,8 +50,18 @@ export const useWishlistStore = defineStore('wishlist', () => {
   // so callers pass a card-like snapshot; for the server the product_id suffices.
   async function add(card: Pick<WishlistItem, 'product_id' | 'title' | 'slug' | 'image' | 'min_price' | 'rating_avg'>) {
     if (auth().isAuthenticated) {
-      await customer.addWishlist(card.product_id)
-      await refresh()
+      // Optimistic: the heart fills instantly; undo if the server refuses.
+      const before = server.value
+      if (!before.some((i) => i.product_id === card.product_id)) {
+        server.value = [...before, { ...card }]
+      }
+      try {
+        await customer.addWishlist(card.product_id)
+      } catch (e) {
+        server.value = before
+        throw e
+      }
+      void refresh() // sync the full item details in the background
       return
     }
     if (!guest.value.some((i) => i.product_id === card.product_id)) {
@@ -62,8 +72,14 @@ export const useWishlistStore = defineStore('wishlist', () => {
 
   async function remove(productId: string) {
     if (auth().isAuthenticated) {
-      await customer.removeWishlist(productId)
-      server.value = server.value.filter((i) => i.product_id !== productId)
+      const before = server.value
+      server.value = before.filter((i) => i.product_id !== productId) // optimistic
+      try {
+        await customer.removeWishlist(productId)
+      } catch (e) {
+        server.value = before
+        throw e
+      }
       return
     }
     guest.value = guest.value.filter((i) => i.product_id !== productId)

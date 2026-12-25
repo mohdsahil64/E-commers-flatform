@@ -102,8 +102,14 @@ export const customerApi = (c: ApiClient) => ({
     address_id?: string,
     coupon_code?: string,
     selected_listing_ids?: string[],
+    /** Same key on a retry returns the original order instead of a second one. */
+    idempotencyKey?: string,
   ) =>
-    c.post<Order>('/customer/checkout', { payment_method, address_id, coupon_code, selected_listing_ids }),
+    c.post<Order>(
+      '/customer/checkout',
+      { payment_method, address_id, coupon_code, selected_listing_ids },
+      idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    ),
   // List active offers/coupons available to the customer. Eligibility against
   // the current cart is computed client-side from min_order_amount; the actual
   // discount is always re-validated and recomputed server-side.
@@ -122,7 +128,12 @@ export const customerApi = (c: ApiClient) => ({
   // releases stock, and restores the cart so the customer can retry.
   abandonOrder: (id: string) => c.post<void>(`/customer/orders/${id}/abandon`),
 
-  payOrder: (orderId: string) => c.post<{ provider_order_id: string; amount: number; currency: string; key_id: string }>(`/customer/orders/${orderId}/pay`),
+  payOrder: (orderId: string) =>
+    c.post<{ provider_order_id: string; amount: number; currency: string; key_id: string }>(
+      `/customer/orders/${orderId}/pay`,
+      undefined,
+      { 'Idempotency-Key': `pay-${orderId}` },
+    ),
   verifyPayment: (body: { provider_order_id: string; provider_payment_id: string; signature: string }) =>
     c.post<void>('/customer/payments/verify', body),
   // Dev-only: complete a mock-gateway payment end-to-end (no-op on real providers).

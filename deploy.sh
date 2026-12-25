@@ -23,8 +23,10 @@
 #   7. frontend build (only when frontend files changed)
 #
 # Settings (optional) in /etc/zolido/deploy.conf, e.g.
-#   API_PORTS="8080 8081 8082"   # one API copy per port (default: 3 copies)
-#   RUN_WORKER=1                 # 1 = separate e-mail worker service
+#   USE_REDIS=0                  # default. No Redis: ONE API copy, everything in memory
+#   USE_REDIS=1                  # Redis installed: several API copies + e-mail worker
+#   API_PORTS="8080 8081 8082"   # one API copy per port (with USE_REDIS=1)
+#   RUN_WORKER=1                 # 1 = separate e-mail worker service (needs Redis)
 #   DB_MAX_CONNS=20              # DB connections per API copy
 #   CLOUDFLARE=0                 # 1 = site is behind Cloudflare (real visitor IP)
 #   NGINX_VHOST=/www/server/panel/vhost/nginx/www.zolido.in.conf
@@ -39,7 +41,8 @@ fi
 BACKEND="$REPO/backend"
 
 # ---- settings ----------------------------------------------------------------
-API_PORTS="8080 8081 8082"
+USE_REDIS=0                  # 1 only if you run Redis: enables several API copies
+API_PORTS="8080 8081 8082"   # used only when USE_REDIS=1 (otherwise the first port only)
 RUN_WORKER=1
 DB_MAX_CONNS=20
 CLOUDFLARE=0
@@ -141,17 +144,19 @@ inherited_lines() {
 
 # Redis decides whether several copies are safe (shared OTP, limits, chat).
 REDIS_OK=0
-if REDIS_CLI="$(command -v redis-cli 2>/dev/null)"; then
+if [ "$USE_REDIS" -eq 1 ] && REDIS_CLI="$(command -v redis-cli 2>/dev/null)"; then
   REDIS_URL="$(env_value REDIS_URL || echo redis://127.0.0.1:6379/0)"
   if "$REDIS_CLI" -u "$REDIS_URL" ping 2>/dev/null | grep -q PONG; then REDIS_OK=1; fi
 fi
 PORT_COUNT="$(echo $API_PORTS | wc -w | tr -d ' ')"
 if [ "$REDIS_OK" -eq 0 ] && [ "$PORT_COUNT" -gt 1 ]; then
-  warn "Redis not reachable (redis-cli ping). Running ONE API copy only:"
-  warn "several copies need Redis for OTP codes, rate limits and live chat."
+  [ "$USE_REDIS" -eq 1 ] && warn "USE_REDIS=1 but Redis is not reachable (redis-cli ping)."
+  say "No Redis: running ONE API copy (several copies need Redis to share OTP codes, rate limits and live chat)."
   API_PORTS="$(echo $API_PORTS | awk '{print $1}')"
   PORT_COUNT=1
 fi
+REDIS_ENV=""
+[ "$REDIS_OK" -eq 1 ] || REDIS_ENV="REDIS_URL=off"   # skip the Redis connection attempt at startup
 [ "$REDIS_OK" -eq 0 ] && RUN_WORKER=0   # worker reads its jobs from Redis
 API_QUEUE_WORKERS=0
 [ "$RUN_WORKER" -eq 1 ] || API_QUEUE_WORKERS=2
@@ -217,7 +222,7 @@ Type=simple
 WorkingDirectory=$BACKEND
 $inh
 # env(1) sets these last, so they win over any env file.
-ExecStart=/usr/bin/env APP_PORT=%i QUEUE_WORKERS=$API_QUEUE_WORKERS DB_MAX_CONNS=$DB_MAX_CONNS $BACKEND/zolido-api
+ExecStart=/usr/bin/env APP_PORT=%i QUEUE_WORKERS=$API_QUEUE_WORKERS DB_MAX_CONNS=$DB_MAX_CONNS $REDIS_ENV $BACKEND/zolido-api
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
@@ -336,12 +341,40 @@ configure_nginx() {
     "$NGINX" -t >/dev/null 2>&1 && "$NGINX" -s reload
   fi
 
+  configure_compression
+
   # Checks that need a human (cannot be patched safely by sed).
   if ! cat $files | grep -q 'X-Real-IP'; then
     warn "No 'proxy_set_header X-Real-IP \$remote_addr;' in the /api/ proxy. Add it in aaPanel > Site > Reverse proxy > Config."
   fi
   if ! cat $files | grep -qi 'upgrade'; then
     warn "WebSocket headers missing for live chat. Add to the /api/ proxy: proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \"upgrade\"; proxy_read_timeout 3600s;"
+  fi
+}
+
+# Brotli (and gzip if nginx has none) for the site. Only kept when nginx -t
+# accepts it, so a server without the Brotli module just keeps gzip.
+configure_compression() {
+  local nconf="$NGINX_CONF_DIR/nginx.conf" inc stamp
+  stamp="$(date +%Y%m%d%H%M%S)"
+  try_include() {  # file-in-repo  name-in-conf-dir
+    cp "$REPO/infrastructure/nginx/$1" "$NGINX_CONF_DIR/$2"
+    if grep -q "$2" "$NGINX_VHOST"; then return 0; fi
+    cp "$NGINX_VHOST" "$NGINX_VHOST.bak.$stamp"
+    sed -i "1i include $NGINX_CONF_DIR/$2;" "$NGINX_VHOST"
+    if "$NGINX" -t >/dev/null 2>&1; then
+      "$NGINX" -s reload; echo "      nginx: $2 enabled"; return 0
+    fi
+    cp "$NGINX_VHOST.bak.$stamp" "$NGINX_VHOST"; rm -f "$NGINX_CONF_DIR/$2"
+    return 1
+  }
+  if ! grep -rqiE '^[[:space:]]*gzip[[:space:]]+on' "$nconf" 2>/dev/null; then
+    try_include zolido-compression-gzip.conf zolido-compression-gzip.conf || true
+  fi
+  if grep -rqiE '^[[:space:]]*brotli[[:space:]]+on' "$nconf" "$NGINX_VHOST" 2>/dev/null; then
+    echo "      nginx: Brotli already enabled"
+  elif ! try_include zolido-compression.conf zolido-compression.conf; then
+    echo "      nginx: Brotli module not available; gzip stays on (install ngx_brotli in aaPanel to enable Brotli)"
   fi
 }
 

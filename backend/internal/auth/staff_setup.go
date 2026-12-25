@@ -196,6 +196,7 @@ func (s *Service) LoginAdmin(ctx context.Context, email, password, ua, ip string
 		s.adminThrott.fail(ipKey, maxIPFailures)
 		return nil, httpx.Unauthorized("invalid_credentials", "Invalid email or password")
 	}
+	s.upgradeHash(ctx, u.ID, u.PasswordHash, password)
 	switch u.Status {
 	case "suspended":
 		return nil, httpx.Forbidden("account_suspended", "This account is suspended")

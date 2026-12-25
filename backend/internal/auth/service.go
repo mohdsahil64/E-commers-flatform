@@ -347,6 +347,18 @@ func (s *Service) sellerVerifyEmailHTML(code string) string {
 		"<p>The code is valid for a few minutes. If you didn't request this, ignore this email.</p></div>"
 }
 
+// upgradeHash re-hashes a correct password with the current Argon2id settings
+// when the stored hash is older (bcrypt). Best effort: a failure never blocks
+// the sign-in; the old hash simply stays until the next login.
+func (s *Service) upgradeHash(ctx context.Context, userID, oldHash, password string) {
+	if !NeedsRehash(oldHash) {
+		return
+	}
+	if h, err := HashPassword(password, s.bcryptCost); err == nil {
+		_ = s.repo.UpdatePasswordHash(ctx, userID, h)
+	}
+}
+
 // Login authenticates a user within a portal (account_type) and issues tokens.
 func (s *Service) Login(ctx context.Context, accountType, email, password, ua, ip string) (*TokenPair, error) {
 	email = normalizeEmail(email)
@@ -360,6 +372,7 @@ func (s *Service) Login(ctx context.Context, accountType, email, password, ua, i
 	if !CheckPassword(u.PasswordHash, password) {
 		return nil, httpx.Unauthorized("invalid_credentials", "Invalid email or password")
 	}
+	s.upgradeHash(ctx, u.ID, u.PasswordHash, password)
 	switch u.Status {
 	case "suspended":
 		return nil, httpx.Forbidden("account_suspended", "This account is suspended")

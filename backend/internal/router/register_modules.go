@@ -19,6 +19,7 @@ import (
 	"github.com/zolido/backend/internal/emailtpl"
 	"github.com/zolido/backend/internal/fulfillment"
 	"github.com/zolido/backend/internal/httpx"
+	"github.com/zolido/backend/internal/idempotency"
 	"github.com/zolido/backend/internal/inventory"
 	"github.com/zolido/backend/internal/merchandising"
 	"github.com/zolido/backend/internal/notifications"
@@ -68,6 +69,9 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 	if ls := a.Redis.LimiterStorage(); ls != nil {
 		httpx.SetLimiterStorage(ls)
 	}
+
+	// Retry-safe checkout / payment start (Idempotency-Key header).
+	idempotency.SetPool(pool)
 
 	auditLog := audit.New(pool)
 	notifStore := notifications.NewStore(pool)

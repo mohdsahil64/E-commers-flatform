@@ -19,6 +19,10 @@ onMounted(() => setThemeColor('#fafafa'))
 
   <RouterView v-if="bare" />
   <DeskLayout v-else>
-    <RouterView />
+    <RouterView v-slot="{ Component, route: r }">
+      <Transition name="page" mode="out-in">
+        <component :is="Component" :key="r.path" />
+      </Transition>
+    </RouterView>
   </DeskLayout>
 </template>

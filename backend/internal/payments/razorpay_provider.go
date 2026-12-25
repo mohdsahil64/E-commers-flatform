@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/zolido/backend/internal/circuit"
 	"io"
 	"net/http"
 	"strings"
@@ -45,7 +46,7 @@ func NewRazorpayProvider(keyID, keySecret, webhookSecret string) Provider {
 		keyID:         keyID,
 		keySecret:     keySecret,
 		webhookSecret: webhookSecret,
-		http:          &http.Client{Timeout: 20 * time.Second},
+		http:          &http.Client{Timeout: 20 * time.Second, Transport: circuit.New("razorpay", 5, 30*time.Second).Transport(nil)},
 	}
 }
 

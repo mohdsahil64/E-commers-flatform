@@ -37,6 +37,23 @@ const addresses      = ref<Address[]>([])
 const selectedAddr   = ref('')
 const paymentMethod  = ref<'cod'|'online'>('cod')
 const placing        = ref(false)
+
+// One random key per checkout attempt. A double tap or a network retry sends the
+// same key, so the server returns the first order instead of creating another.
+// The key changes when the order details change (different cart, address...).
+let attempt: { sig: string; key: string } | null = null
+function checkoutKey(): string {
+  const sig = JSON.stringify([
+    paymentMethod.value, selectedAddr.value, appliedCoupon.value?.code, selectedListingIds.value,
+  ])
+  if (!attempt || attempt.sig !== sig) {
+    const rnd = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2) + Date.now().toString(36)
+    attempt = { sig, key: 'co-' + rnd }
+  }
+  return attempt.key
+}
 const error          = ref('')
 const loading        = ref(true)
 
@@ -245,6 +262,7 @@ async function placeOrder() {
       selectedAddr.value,
       appliedCoupon.value?.code,
       selectedListingIds.value.length ? selectedListingIds.value : undefined,
+      checkoutKey(),
     )
 
     if (paymentMethod.value === 'online') {
