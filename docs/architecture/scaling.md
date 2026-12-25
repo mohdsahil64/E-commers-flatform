@@ -24,7 +24,7 @@ Is doc mein samjhaya hai ki site ko fast aur zyada users ke liye ready rakhne ke
 
 **Kya hai:** index ek kitaab ki "index page" jaisa hai. Index ke bina Postgres ko poori table padhni padti hai (jaise 1 lakh orders mein se ek customer ke orders dhoondhna). Index ke saath woh seedha sahi rows par jata hai, aur rows pehle se sorted milti hain (newest first).
 
-**Kya lagaya:** `backend/migrations/0034_performance_indexes.up.sql`. Har index ek asli query ke liye hai:
+**Kya lagaya:** `backend/migrations/0039_performance_indexes.up.sql`. Har index ek asli query ke liye hai:
 
 | Page / kaam | Index |
 |---|---|

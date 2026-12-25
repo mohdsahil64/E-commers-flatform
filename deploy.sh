@@ -67,6 +67,12 @@ say "Repo: $REPO"
 say "[1/7] Fetching latest code..."
 git config --global --add safe.directory "$REPO" 2>/dev/null || true
 BEFORE="$(git rev-parse HEAD)"
+# Files edited by hand on the server would make the pull fail. Keep them in a
+# stash (nothing is lost: git stash list / git stash show -p) and pull clean.
+if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+  say "Local changes on the server found; saving them to a git stash first."
+  git stash push -u -m "deploy-autostash-$(date +%Y%m%d-%H%M%S)" >/dev/null
+fi
 git pull origin main
 AFTER="$(git rev-parse HEAD)"
 
