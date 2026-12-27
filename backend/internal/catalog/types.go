@@ -90,7 +90,20 @@ type Product struct {
 	// the seller sees the final price without hydrating variants per row.
 	SellingPrice *float64 `json:"selling_price,omitempty"`
 	MRP          *float64 `json:"mrp,omitempty"`
+	// ImageCount / IsLive / MinImages are set on seller list views. A product is
+	// live on the storefront only when it has at least MinImages photos.
+	ImageCount int  `json:"image_count"`
+	IsLive     bool `json:"is_live"`
+	MinImages  int  `json:"min_images,omitempty"`
 }
+
+// MinLiveImages is the number of photos a product needs before customers can
+// see it on the storefront.
+const MinLiveImages = 3
+
+// LiveImagesSQL is a WHERE fragment (table alias "p") restricting a query to
+// products that have enough photos to be shown to customers.
+const LiveImagesSQL = `(SELECT count(*) FROM product_images pi WHERE pi.product_id = p.id) >= 3`
 
 // Image belonging to a product.
 type Image struct {

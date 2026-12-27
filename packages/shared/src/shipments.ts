@@ -18,11 +18,7 @@ const LABELS: Record<string, string> = {
 }
 
 /** Friendly label for a raw shipment status. */
-export function shipmentStatusLabel(status: string, shipType?: string): string {
-  if (shipType === 'self') {
-    if (status === 'pickup_scheduled' || status === 'created' || status === 'label_generated') return 'Ready to dispatch'
-    if (status === 'in_transit' || status === 'picked_up') return 'Dispatched'
-  }
+export function shipmentStatusLabel(status: string, _shipType?: string): string {
   return LABELS[status] || (status || '').replace(/_/g, ' ')
 }
 
@@ -52,15 +48,8 @@ export function shipmentBadgeClass(status: string): string {
 
 export interface ShipStep { key: string; label: string }
 
-/** The journey a shipment goes through, depending on how it is shipped. */
-export function shipmentSteps(shipType: string): ShipStep[] {
-  if (shipType === 'self') {
-    return [
-      { key: 'ready', label: 'Ready' },
-      { key: 'dispatched', label: 'Dispatched' },
-      { key: 'delivered', label: 'Delivered' },
-    ]
-  }
+/** The Shiprocket journey a shipment goes through. */
+export function shipmentSteps(_shipType?: string): ShipStep[] {
   return [
     { key: 'booked', label: 'Booked' },
     { key: 'picked_up', label: 'Picked up' },
@@ -71,13 +60,8 @@ export function shipmentSteps(shipType: string): ShipStep[] {
 }
 
 /** Index of the step a shipment is currently on, or -1 when it left the normal path. */
-export function shipmentStepIndex(shipType: string, status: string): number {
+export function shipmentStepIndex(_shipType: string | undefined, status: string): number {
   if (['failed', 'rto', 'cancelled'].includes(status)) return -1
-  if (shipType === 'self') {
-    if (status === 'delivered') return 2
-    if (['picked_up', 'in_transit', 'out_for_delivery'].includes(status)) return 1
-    return 0
-  }
   switch (status) {
     case 'delivered': return 4
     case 'out_for_delivery': return 3

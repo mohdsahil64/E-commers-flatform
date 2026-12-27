@@ -67,7 +67,7 @@ type ListingCard struct {
 // storefront never runs the heavy scoring calculation per request.
 func (r *StorefrontRepository) Search(ctx context.Context, f ListingFilter) ([]ListingCard, int64, error) {
 	// Build dynamic WHERE clauses with positional args.
-	conds := []string{"p.status = 'approved'", "sl.status = 'active'"}
+	conds := []string{"p.status = 'approved'", "sl.status = 'active'", LiveImagesSQL}
 	args := []any{}
 	add := func(clause string, val any) {
 		args = append(args, val)

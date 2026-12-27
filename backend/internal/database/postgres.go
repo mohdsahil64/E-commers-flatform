@@ -5,24 +5,46 @@ package database
 import (
 	"context"
 	"fmt"
+	"os"
+	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// DB wraps a pgx connection pool.
+// DB wraps the primary pgx pool (all writes, and reads that must see the
+// latest data) plus optional read replicas (see replica.go).
 type DB struct {
 	Pool *pgxpool.Pool
+
+	replicas []*replica
+	next     atomic.Uint64 // round-robin cursor over healthy replicas
+	stop     context.CancelFunc
 }
 
 // Connect opens a pgx pool against the given DSN and verifies connectivity.
 func Connect(ctx context.Context, dsn string) (*DB, error) {
+	pool, err := openPool(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	return &DB{Pool: pool}, nil
+}
+
+func openPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse db config: %w", err)
 	}
 
+	// Per-process pool size. With N API servers behind the load balancer the
+	// total is N x DB_MAX_CONNS, which must stay below Postgres max_connections
+	// (default 100). Default 20 suits up to ~4 servers.
 	cfg.MaxConns = 20
+	if v, err := strconv.Atoi(os.Getenv("DB_MAX_CONNS")); err == nil && v > 0 {
+		cfg.MaxConns = int32(v)
+	}
 	cfg.MinConns = 2
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 30 * time.Minute
@@ -39,13 +61,21 @@ func Connect(ctx context.Context, dsn string) (*DB, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ping db: %w", err)
 	}
-
-	return &DB{Pool: pool}, nil
+	return pool, nil
 }
 
-// Close releases all pooled connections.
+// Close releases all pooled connections (primary and replicas).
 func (db *DB) Close() {
-	if db != nil && db.Pool != nil {
+	if db == nil {
+		return
+	}
+	if db.stop != nil {
+		db.stop()
+	}
+	for _, r := range db.replicas {
+		r.pool.Close()
+	}
+	if db.Pool != nil {
 		db.Pool.Close()
 	}
 }

@@ -87,10 +87,11 @@ async function quickAdd(e: MouseEvent) {
 
       <img
         v-if="product.primary_image"
-        :src="resolveMediaUrl(MEDIA_BASE, product.primary_image)"
+        :src="resolveMediaUrl(MEDIA_BASE, product.primary_image, 400)"
         :alt="product.title"
         class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
         loading="lazy"
+        decoding="async"
         @load="imgLoaded = true"
         :class="imgLoaded ? 'opacity-100' : 'opacity-0'"
       />

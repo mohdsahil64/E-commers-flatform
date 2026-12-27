@@ -580,6 +580,7 @@ async function cancel() {
         <div v-if="order.discount_total > 0" class="flex justify-between"><span class="text-stone-500">Discount</span><span class="text-emerald-600">-{{ formatINR(order.discount_total) }}</span></div>
         <div class="flex justify-between"><span class="text-stone-500">Delivery</span><span>{{ order.shipping_total > 0 ? formatINR(order.shipping_total) : 'FREE' }}</span></div>
         <div class="flex justify-between"><span class="text-stone-500">Tax</span><span>{{ formatINR(order.tax_total) }}</span></div>
+        <div v-if="(order.platform_fee_total || 0) > 0" class="flex justify-between"><span class="text-stone-500">Platform fee</span><span>{{ formatINR(order.platform_fee_total || 0) }}</span></div>
         <div class="flex justify-between border-t border-stone-200 pt-2 text-base font-semibold"><span>Total</span><span>{{ formatINR(order.grand_total) }}</span></div>
       </div>
     </div>

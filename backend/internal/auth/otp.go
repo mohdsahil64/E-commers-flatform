@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // OTPSender delivers a one-time code to a phone number. The default
@@ -59,6 +61,9 @@ type OTPStore struct {
 	ttl          time.Duration
 	sendCooldown time.Duration
 	allowDevCode bool // only true when SMS_PROVIDER=log (never in real SMS mode)
+	// rdb, when set (UseRedis), keeps challenges in Redis so every API server
+	// behind the load balancer can verify a code sent by any other server.
+	rdb *redis.Client
 }
 
 // NewOTPStore builds an in-memory OTP store with the given challenge TTL.
@@ -88,6 +93,10 @@ func (s *OTPStore) AllowDevCode(allow bool) *OTPStore {
 // Put stores a code for a phone, replacing any previous challenge, and records
 // the send time used by CanSend / send cooldown.
 func (s *OTPStore) Put(phone, code string) {
+	if s.rdb != nil {
+		s.rPut(phone, code)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.m[phone] = otpEntry{code: code, expiresAt: time.Now().Add(s.ttl)}
@@ -97,6 +106,9 @@ func (s *OTPStore) Put(phone, code string) {
 // CanSend reports whether a new OTP may be issued for key (phone/email).
 // Enforces a short per-destination cooldown to blunt SMS/email bombing.
 func (s *OTPStore) CanSend(key string) bool {
+	if s.rdb != nil {
+		return s.rCooldown(key) == 0
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t, ok := s.lastSent[key]; ok && time.Since(t) < s.sendCooldown {
@@ -108,6 +120,9 @@ func (s *OTPStore) CanSend(key string) bool {
 // SendCooldownRemaining returns how long the caller must wait before another
 // send is allowed for key. Zero means a send is allowed now.
 func (s *OTPStore) SendCooldownRemaining(key string) time.Duration {
+	if s.rdb != nil {
+		return s.rCooldown(key)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, ok := s.lastSent[key]
@@ -126,6 +141,16 @@ func (s *OTPStore) SendCooldownRemaining(key string) time.Duration {
 // SMS provider only), the fixed DevOTPCode is accepted even without a
 // challenge so local testing stays friction-free.
 func (s *OTPStore) Verify(phone, code string) bool {
+	s.mu.Lock()
+	dev := s.allowDevCode
+	s.mu.Unlock()
+	if s.rdb != nil {
+		if dev && code == DevOTPCode {
+			s.rDel(otpKey(phone))
+			return true
+		}
+		return s.rVerify(phone, code)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.allowDevCode && code == DevOTPCode {
@@ -149,6 +174,10 @@ func (s *OTPStore) Verify(phone, code string) bool {
 // verification, keeping the marker for the store's TTL. Used to bridge a
 // two-phase flow: verify the code first, then complete registration.
 func (s *OTPStore) MarkVerified(key string) {
+	if s.rdb != nil {
+		s.rSet(verifiedKey(key), "1", s.ttl)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.m["verified:"+key] = otpEntry{code: "1", expiresAt: time.Now().Add(s.ttl)}
@@ -157,6 +186,9 @@ func (s *OTPStore) MarkVerified(key string) {
 // IsVerified reports whether a key was recently marked verified (within TTL). It
 // does not consume the marker so both email and phone can be checked at submit.
 func (s *OTPStore) IsVerified(key string) bool {
+	if s.rdb != nil {
+		return s.rExists(verifiedKey(key))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, ok := s.m["verified:"+key]
@@ -165,6 +197,10 @@ func (s *OTPStore) IsVerified(key string) bool {
 
 // ClearVerified removes a verification marker (called after successful signup).
 func (s *OTPStore) ClearVerified(key string) {
+	if s.rdb != nil {
+		s.rDel(verifiedKey(key))
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.m, "verified:"+key)

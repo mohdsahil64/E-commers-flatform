@@ -11,7 +11,7 @@ const router   = useRouter()
 const products = ref<Product[]>([])
 const total    = ref(0)
 const loading  = ref(true)
-const status   = ref('submitted')
+const status   = ref('')
 const query    = ref('')
 const error    = ref('')
 const page     = ref(1)
@@ -21,11 +21,10 @@ const busy     = ref('')
 const rejectDialog = ref<{ open: boolean; id: string }>({ open: false, id: '' })
 
 const tabs = [
-  { value: 'submitted', label: 'Pending Approval' },
+  { value: '',          label: 'All' },
   { value: 'approved',  label: 'Approved' },
   { value: 'rejected',  label: 'Rejected' },
   { value: 'suspended', label: 'Suspended' },
-  { value: '',          label: 'All' },
 ]
 
 async function load() {

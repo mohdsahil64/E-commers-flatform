@@ -189,11 +189,24 @@ export const SELLER_STATUS_LABELS: Record<string, string> = {
   blocked: 'Blocked',
 }
 
-/** resolveMediaUrl turns a storage key into a full URL using a base. */
-export function resolveMediaUrl(base: string, keyOrUrl: string): string {
+const CLOUDINARY_UPLOAD = /^(https?:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.*)$/
+
+/**
+ * resolveMediaUrl turns a storage key into a full URL using a base.
+ *
+ * Cloudinary image URLs also get `f_auto,q_auto`: Cloudinary then sends WebP
+ * (or AVIF) to browsers that support it and picks a sensible quality, which
+ * typically cuts photo size by 25-50% with no visible change. Pass `width` (CSS
+ * px of the slot) to also stop phones downloading full-size originals; the
+ * image is only ever shrunk (`c_limit`), never stretched.
+ */
+export function resolveMediaUrl(base: string, keyOrUrl: string, width?: number): string {
   if (!keyOrUrl) return ''
-  if (keyOrUrl.startsWith('http')) return keyOrUrl
-  return `${base.replace(/\/$/, '')}/${keyOrUrl}`
+  const url = keyOrUrl.startsWith('http') ? keyOrUrl : `${base.replace(/\/$/, '')}/${keyOrUrl}`
+  const m = CLOUDINARY_UPLOAD.exec(url)
+  if (!m || /^(?:[^/]*,)?f_auto/.test(m[2])) return url
+  const w = width ? `,w_${Math.round(width * 2)},c_limit` : ''  // 2x for sharp retina screens
+  return `${m[1]}f_auto,q_auto${w}/${m[2]}`
 }
 
 /** extractApiError pulls a user-facing message out of an axios error. */

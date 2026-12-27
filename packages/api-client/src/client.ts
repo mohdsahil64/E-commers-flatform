@@ -108,8 +108,8 @@ export class ApiClient {
     return res.data
   }
 
-  async post<T>(url: string, body?: unknown): Promise<T> {
-    const res = await this.http.post<ApiEnvelope<T>>(url, body)
+  async post<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    const res = await this.http.post<ApiEnvelope<T>>(url, body, headers ? { headers } : undefined)
     return this.unwrap(res.data)
   }
 

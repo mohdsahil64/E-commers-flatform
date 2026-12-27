@@ -2,7 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
-  Package, Plus, Search, Edit, CheckCircle, AlertCircle,
+  Package, Plus, Search, Edit, AlertCircle,
   SlidersHorizontal, X, ArrowUpDown, FileSpreadsheet, Trash2,
 } from 'lucide-vue-next'
 import type { Product } from '@zolido/types'
@@ -93,14 +93,19 @@ const hasAnyFilter = computed(() =>
 const actionError = ref('')
 const deletingId = ref('')
 
-async function submit(id: string) {
-  actionError.value = ''
-  await seller.submitProduct(id).catch(() => {})
-  await load()
+const MIN_IMAGES = 3
+
+/** Approved products with fewer than 3 photos are hidden from customers. */
+function isUnlisted(p: Product) {
+  return p.status === 'approved' && !p.is_live
 }
+function photosNeeded(p: Product) {
+  return Math.max(0, (p.min_images || MIN_IMAGES) - (p.image_count || 0))
+}
+const unlistedCount = computed(() => products.value.filter(isUnlisted).length)
 
 function canDelete(p: Product) {
-  return p.status === 'draft' || p.status === 'rejected'
+  return ['draft', 'rejected', 'approved'].includes(p.status)
 }
 
 async function removeProduct(p: Product) {
@@ -119,7 +124,13 @@ async function removeProduct(p: Product) {
   }
 }
 
-function statusClass(s: string) {
+function statusLabel(p: Product) {
+  if (isUnlisted(p)) return 'Not listed'
+  if (p.status === 'approved') return 'Live'
+  return p.status.replace('_', ' ')
+}
+function statusClass(s: string, p?: Product) {
+  if (p && isUnlisted(p)) return 'badge-red'
   if (s === 'approved')     return 'badge-green'
   if (s === 'submitted')    return 'badge-amber'
   if (s === 'rejected')     return 'badge-red'
@@ -183,6 +194,19 @@ function onSearch() {
           <RouterLink to="/onboarding" class="font-medium underline">onboarding</RouterLink>
           and wait for admin approval to start listing products.
         </p>
+      </div>
+    </div>
+
+    <!-- Unlisted products warning -->
+    <div
+      v-if="unlistedCount"
+      class="mb-5 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3.5"
+      role="alert"
+    >
+      <AlertCircle :size="18" class="mt-0.5 shrink-0 text-red-600" />
+      <div class="text-sm text-red-800">
+        <p class="font-semibold">{{ unlistedCount }} product{{ unlistedCount === 1 ? '' : 's' }} not listed yet</p>
+        <p class="mt-0.5">Customers can't see a product until it has at least {{ MIN_IMAGES }} photos. Edit these products and add photos to make them live.</p>
       </div>
     </div>
 
@@ -315,18 +339,17 @@ function onSearch() {
         <div class="min-w-0 flex-1">
           <div class="flex items-start justify-between gap-2">
             <p class="line-clamp-2 text-sm font-medium text-ink">{{ p.title }}</p>
-            <span :class="['badge shrink-0', statusClass(p.status)]">{{ p.status.replace('_', ' ') }}</span>
+            <span :class="['badge shrink-0', statusClass(p.status, p)]">{{ statusLabel(p) }}</span>
           </div>
           <p class="mt-1 text-xs text-stone-500">{{ p.brand_name || '—' }} · {{ formatDate(p.created_at) }}</p>
+          <p v-if="isUnlisted(p)" class="mt-1.5 flex items-start gap-1 rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600">
+            <AlertCircle :size="12" class="mt-0.5 shrink-0" />
+            Not listed. Add {{ photosNeeded(p) }} more photo{{ photosNeeded(p) === 1 ? '' : 's' }} to go live.
+          </p>
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
             <p class="text-sm font-semibold">{{ priceOf(p) > 0 ? formatINR(priceOf(p)) : '—' }}</p>
             <div class="flex items-center gap-3">
               <RouterLink :to="`/products/${p.id}/edit`" class="text-xs font-medium text-stone-600 hover:text-ink">Edit</RouterLink>
-              <button
-                v-if="p.status === 'draft' || p.status === 'rejected'"
-                class="text-xs font-medium text-emerald-600"
-                @click="submit(p.id)"
-              >Submit</button>
               <button
                 v-if="canDelete(p)"
                 type="button"
@@ -362,7 +385,12 @@ function onSearch() {
                   <img v-if="firstImage(p)" :src="firstImage(p)" :alt="p.title" class="h-full w-full object-cover" />
                   <div v-else class="flex h-full w-full items-center justify-center"><Package :size="14" class="text-stone-300" /></div>
                 </div>
-                <p class="truncate font-medium text-ink">{{ p.title }}</p>
+                <div class="min-w-0">
+                  <p class="truncate font-medium text-ink">{{ p.title }}</p>
+                  <p v-if="isUnlisted(p)" class="flex items-center gap-1 text-xs font-medium text-red-600">
+                    <AlertCircle :size="11" class="shrink-0" /> Add {{ photosNeeded(p) }} more photo{{ photosNeeded(p) === 1 ? '' : 's' }} to go live
+                  </p>
+                </div>
               </div>
             </td>
             <td class="whitespace-nowrap text-stone-500">{{ p.brand_name || '—' }}</td>
@@ -370,20 +398,13 @@ function onSearch() {
             <td class="whitespace-nowrap font-medium">
               {{ priceOf(p) > 0 ? formatINR(priceOf(p)) : '—' }}
             </td>
-            <td class="whitespace-nowrap"><span :class="['badge', statusClass(p.status)]">{{ p.status.replace('_', ' ') }}</span></td>
+            <td class="whitespace-nowrap"><span :class="['badge', statusClass(p.status, p)]">{{ statusLabel(p) }}</span></td>
             <td class="whitespace-nowrap text-xs text-stone-500">{{ formatDate(p.created_at) }}</td>
             <td class="whitespace-nowrap">
               <div class="flex items-center justify-end gap-3">
                 <RouterLink :to="`/products/${p.id}/edit`" class="flex items-center gap-1 text-xs text-stone-500 hover:text-ink" :aria-label="`Edit ${p.title}`">
                   <Edit :size="13" /> Edit
                 </RouterLink>
-                <button
-                  v-if="p.status === 'draft' || p.status === 'rejected'"
-                  class="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700"
-                  @click="submit(p.id)"
-                >
-                  <CheckCircle :size="13" /> Submit
-                </button>
                 <button
                   v-if="canDelete(p)"
                   type="button"

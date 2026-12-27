@@ -43,7 +43,7 @@ func (h *Handler) RegisterSeller(r fiber.Router) {
 		if p := auth.From(c); p != nil && p.UserID != "" {
 			return "seller:" + p.UserID
 		}
-		return "ip:" + c.IP()
+		return "ip:" + httpx.ClientIP(c)
 	}
 	importLimit := httpx.KeyLimiter(5, 10*time.Minute, sellerKey,
 		"Too many CSV imports. Please wait a few minutes and try again.")

@@ -52,11 +52,12 @@ func (h *Handler) Register(r fiber.Router) {
 	r.Post("/uploads", limiter.New(limiter.Config{
 		Max:        30,
 		Expiration: time.Minute,
+		Storage:    httpx.LimiterStorage(),
 		KeyGenerator: func(c *fiber.Ctx) string {
 			if p := auth.From(c); p != nil && p.UserID != "" {
-				return p.UserID
+				return "upload:" + p.UserID
 			}
-			return c.IP()
+			return "upload:" + httpx.ClientIP(c)
 		},
 		LimitReached: func(c *fiber.Ctx) error {
 			return httpx.Fail(c, fiber.StatusTooManyRequests, "rate_limited",

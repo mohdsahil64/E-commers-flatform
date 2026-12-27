@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/zolido/backend/internal/applog"
 	"github.com/zolido/backend/internal/config"
@@ -45,6 +46,9 @@ func New(ctx context.Context) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	// Optional read replicas for heavy public reads (storefront).
+	db.AttachReplicas(ctx, cfg.DB.ReadURLs, time.Duration(cfg.DB.ReadMaxLagSeconds)*time.Second, logger)
 
 	rdb, err := redisclient.Connect(ctx, cfg.Redis.URL)
 	if err != nil {

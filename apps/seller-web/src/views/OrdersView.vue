@@ -3,11 +3,12 @@ import { onMounted, ref, computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   ShoppingCart, Search, SlidersHorizontal, X, ChevronRight,
-  IndianRupee, Clock, CreditCard, Banknote,
+  IndianRupee, Clock, CreditCard, Banknote, FileText, Loader2,
 } from 'lucide-vue-next'
-import type { Order } from '@zolido/types'
+import type { Order, ShipmentRow } from '@zolido/types'
 import { seller } from '@/api'
 import { formatINR, formatDate, orderStatusLabel } from '@zolido/shared'
+import { useShipmentLabel } from '@/composables/useShipmentLabel'
 
 const orders   = ref<Order[]>([])
 const loading  = ref(true)
@@ -16,6 +17,14 @@ const query    = ref('')
 const dateFrom = ref('')
 const dateTo   = ref('')
 const showDates = ref(false)
+
+// order id -> shipment id, so the Shiprocket label is one tap away from the list.
+const shipmentByOrder = ref<Record<string, string>>({})
+const { labelBusyId, labelError, openLabel } = useShipmentLabel()
+async function label(orderId: string) {
+  const sid = shipmentByOrder.value[orderId]
+  if (sid) await openLabel(sid)
+}
 
 const tabs = [
   { value: '',              label: 'All' },
@@ -38,8 +47,17 @@ async function load() {
     if (status.value) params.status = status.value
     if (dateFrom.value) params.from = dateFrom.value
     if (dateTo.value)   params.to   = dateTo.value
-    const res    = await seller.orders(params)
+    const [res, ships] = await Promise.all([
+      seller.orders(params),
+      seller.shipments().catch(() => [] as ShipmentRow[]),
+    ])
     orders.value = (res.data as Order[]) || []
+    // Newest first: keep the latest live shipment (with an AWB) per order.
+    const map: Record<string, string> = {}
+    for (const s of ships) {
+      if (s.awb_number && s.status !== 'cancelled' && !map[s.order_id]) map[s.order_id] = s.id
+    }
+    shipmentByOrder.value = map
   } finally {
     loading.value = false
   }
@@ -158,6 +176,8 @@ watch(status, load)
       >{{ t.label }}</button>
     </div>
 
+    <p v-if="labelError" class="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600" role="alert">{{ labelError }}</p>
+
     <!-- Loading -->
     <div v-if="loading" class="space-y-2">
       <div v-for="i in 6" :key="i" class="skeleton h-20 w-full rounded-lg" />
@@ -201,7 +221,12 @@ watch(status, load)
               {{ o.payment_method === 'cod' ? 'COD' : 'Prepaid' }}
             </span>
           </div>
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-2">
+            <button v-if="shipmentByOrder[o.id]" type="button"
+              class="inline-flex items-center gap-1 rounded-md border border-stone-300 px-2 py-1 text-xs font-medium text-ink hover:bg-stone-50 disabled:opacity-60"
+              :disabled="!!labelBusyId" @click.prevent.stop="label(o.id)">
+              <Loader2 v-if="labelBusyId === shipmentByOrder[o.id]" :size="12" class="animate-spin" /><FileText v-else :size="12" /> Label
+            </button>
             <span class="font-semibold text-ink">{{ formatINR(o.grand_total) }}</span>
             <ChevronRight :size="16" class="text-stone-300" />
           </div>

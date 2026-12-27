@@ -34,7 +34,7 @@ onMounted(async () => {
     const emptyRes = { data: [], meta: {} as { total?: number } }
     const [ps, pp, ao, allO, rt] = await Promise.all([
       canSellers.value  ? admin.sellers({ status: 'under_review' }).catch(() => emptyRes) : Promise.resolve(emptyRes),
-      canProducts.value ? admin.products({ status: 'submitted' }).catch(() => emptyRes) : Promise.resolve(emptyRes),
+      Promise.resolve(emptyRes),
       canOrders.value   ? admin.orders({ page_size: 6 }).catch(() => emptyRes) : Promise.resolve(emptyRes),
       canOrders.value   ? admin.orders({ page_size: 100 }).catch(() => emptyRes) : Promise.resolve(emptyRes),
       canReturns.value  ? admin.returns().catch(() => []) : Promise.resolve([]),
@@ -99,11 +99,6 @@ function statusClass(s: string) {
         <div v-if="loading" class="skeleton h-6 w-10 rounded" />
         <p v-else class="text-lg font-semibold" :class="totals.sellers ? 'text-amber-600' : ''">{{ totals.sellers }}</p>
       </div>
-      <div v-if="canProducts" class="stat">
-        <div class="flex items-center justify-between mb-2"><p class="text-label-sm">Product Approvals</p><Package :size="16" class="text-stone-400" /></div>
-        <div v-if="loading" class="skeleton h-6 w-10 rounded" />
-        <p v-else class="text-lg font-semibold" :class="totals.products ? 'text-amber-600' : ''">{{ totals.products }}</p>
-      </div>
       <div v-if="canReturns" class="stat">
         <div class="flex items-center justify-between mb-2"><p class="text-label-sm">Returns</p><RotateCcw :size="16" class="text-stone-400" /></div>
         <div v-if="loading" class="skeleton h-6 w-10 rounded" />
@@ -116,19 +111,17 @@ function statusClass(s: string) {
     </div>
 
     <!-- Operational alerts -->
-    <div v-if="!loading && (totals.sellers > 0 || totals.products > 0)" class="mb-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+    <div v-if="!loading && totals.sellers > 0" class="mb-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
       <AlertCircle :size="18" class="shrink-0 text-amber-600 mt-0.5" />
       <div class="text-sm text-amber-800">
         <p class="font-semibold">Action required</p>
         <p class="mt-0.5">
           <span v-if="totals.sellers">{{ totals.sellers }} seller{{ totals.sellers > 1 ? 's' : '' }} awaiting review</span>
-          <span v-if="totals.sellers && totals.products"> · </span>
-          <span v-if="totals.products">{{ totals.products }} product{{ totals.products > 1 ? 's' : '' }} pending approval</span>
         </p>
       </div>
     </div>
 
-    <div v-if="canSellers || canProducts" class="grid gap-6 lg:grid-cols-2">
+    <div v-if="canSellers" class="grid gap-6 lg:grid-cols-2">
       <!-- Pending sellers -->
       <section v-if="canSellers">
         <div class="section-header mb-3">
@@ -145,21 +138,6 @@ function statusClass(s: string) {
         </div>
       </section>
 
-      <!-- Pending products -->
-      <section v-if="canProducts">
-        <div class="section-header mb-3">
-          <h2 class="text-h4">Products Pending Approval</h2>
-          <RouterLink to="/products" class="flex items-center gap-1 text-sm text-stone-500 hover:text-ink">View all <ArrowRight :size="13" /></RouterLink>
-        </div>
-        <div v-if="loading" class="space-y-2"><div v-for="i in 3" :key="i" class="skeleton h-12 w-full rounded-lg" /></div>
-        <div v-else-if="!pendingProducts.length" class="rounded-xl border border-stone-200 bg-stone-50 p-6 text-center text-sm text-stone-500">No products pending approval.</div>
-        <div v-else class="card divide-y divide-stone-100">
-          <RouterLink v-for="p in pendingProducts.slice(0,5)" :key="p.id" :to="`/products/${p.id}`" class="flex items-center justify-between p-3 hover:bg-stone-50">
-            <span class="text-sm font-medium truncate">{{ p.title }}</span>
-            <span class="status-submitted">Submitted</span>
-          </RouterLink>
-        </div>
-      </section>
     </div>
 
     <!-- Recent orders -->

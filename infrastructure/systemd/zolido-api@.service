@@ -1,0 +1,32 @@
+# ZOLIDO API — one copy per port (template unit).
+#
+#   cp infrastructure/systemd/zolido-api@.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl disable --now zolido-api            # old single instance
+#   systemctl enable --now zolido-api@8080 zolido-api@8081 zolido-api@8082
+#
+# The part after "@" is the port. nginx (zolido-upstream.conf) balances
+# across them. All copies share the same Postgres + Redis, so any copy can
+# serve any request.
+[Unit]
+Description=ZOLIDO API (port %i)
+After=network-online.target postgresql.service redis.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/www/wwwroot/carlitos/backend
+ExecStart=/www/wwwroot/carlitos/backend/zolido-api
+Environment=APP_ENV=production
+Environment=APP_PORT=%i
+# E-mails are sent by zolido-worker.service; API copies only enqueue them.
+# Set to 2 instead if you do not run the worker service.
+Environment=QUEUE_WORKERS=0
+# 3 copies x 20 = 60 DB connections (Postgres default max is 100).
+Environment=DB_MAX_CONNS=20
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

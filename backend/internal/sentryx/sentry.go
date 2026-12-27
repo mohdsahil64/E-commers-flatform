@@ -84,6 +84,19 @@ func CaptureError(c *fiber.Ctx, err error) {
 	hub.CaptureException(err)
 }
 
+// CaptureJobError reports a failure from a background job (no HTTP request),
+// tagged with the job name so it groups separately in Sentry.
+func CaptureJobError(job string, err error) {
+	if err == nil || !Enabled() {
+		return
+	}
+	hub := sentry.CurrentHub().Clone()
+	hub.ConfigureScope(func(scope *sentry.Scope) {
+		scope.SetTag("job", job)
+	})
+	hub.CaptureException(err)
+}
+
 // FiberRecover is middleware that reports panics to Sentry then re-panics so
 // Fiber's own recover middleware can still return a 500 to the client.
 // Mount BEFORE fiber's recover.New().

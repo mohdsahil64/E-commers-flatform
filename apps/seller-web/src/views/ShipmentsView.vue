@@ -5,8 +5,8 @@
 import { onMounted, onBeforeUnmount, ref, computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
-  Truck, Package, Search, RefreshCw, ChevronRight, Banknote, CreditCard, AlertTriangle,
-  CheckCircle2, Clock, MapPin, Loader2, PackageCheck, X,
+  Truck, Search, RefreshCw, ChevronRight, Banknote, CreditCard, AlertTriangle,
+  CheckCircle2, Clock, MapPin, Loader2, PackageCheck, X, FileText,
 } from 'lucide-vue-next'
 import type { ShipmentRow, ReadyOrder } from '@zolido/types'
 import { seller } from '@/api'
@@ -15,6 +15,7 @@ import {
   formatDateTime, daysAgo,
 } from '@zolido/shared'
 import ShipmentDrawer from '@/components/ShipmentDrawer.vue'
+import { useShipmentLabel } from '@/composables/useShipmentLabel'
 
 type Tab = 'ready' | 'booked' | 'transit' | 'delivered' | 'issues' | 'all'
 
@@ -136,14 +137,12 @@ async function shipCourier(o: ReadyOrder) {
     await load(true)
   } catch (e) { say('error', `${o.order_number}: ${extractApiError(e)}`) } finally { busy.value = '' }
 }
-async function shipSelf(o: ReadyOrder) {
-  busy.value = o.order_id
-  try {
-    const res = await seller.selfShip(o.order_id) as { id?: string }
-    say('success', `${o.order_number} is ready for self-delivery. Print the label, pack it and deliver it.`)
-    await load(true)
-    if (res?.id) openId.value = res.id
-  } catch (e) { say('error', `${o.order_number}: ${extractApiError(e)}`) } finally { busy.value = '' }
+
+// Shiprocket label, straight from the list (no need to open the shipment).
+const { labelBusyId, labelError, openLabel } = useShipmentLabel()
+async function label(id: string) {
+  await openLabel(id)
+  if (labelError.value) say('error', labelError.value)
 }
 
 async function shipSelected() {
@@ -300,14 +299,11 @@ watch(tab, () => { selected.value = new Set() })
               <button class="btn-primary btn-sm flex-1 md:flex-none" :disabled="busy === o.order_id || bulkRunning" @click="shipCourier(o)">
                 <Loader2 v-if="busy === o.order_id" :size="13" class="animate-spin" /><Truck v-else :size="13" /> Ship via courier
               </button>
-              <button class="btn-ghost btn-sm flex-1 md:flex-none" :disabled="busy === o.order_id || bulkRunning" @click="shipSelf(o)">
-                <Package :size="13" /> Self-ship
-              </button>
               <RouterLink :to="`/orders/${o.order_id}`" class="btn-ghost btn-sm hidden md:inline-flex">View order</RouterLink>
             </div>
           </article>
         </div>
-        <p class="mt-3 text-xs text-stone-400">Courier: an AWB is assigned and pickup is requested; the courier charge is deducted from your payout. Self-ship: you print a label and deliver the parcel yourself.</p>
+        <p class="mt-3 text-xs text-stone-400">Courier: an AWB is assigned and pickup is requested; the courier charge is deducted from your payout. Shipment status updates automatically from Shiprocket.</p>
       </template>
     </template>
 
@@ -340,7 +336,7 @@ watch(tab, () => { selected.value = new Set() })
                   <p class="text-xs text-stone-500">{{ s.ship_city }}, {{ s.ship_state }}</p>
                 </td>
                 <td>
-                  <p class="flex items-center gap-1.5 text-ink"><component :is="s.ship_type === 'self' ? Package : Truck" :size="13" class="text-stone-400" />{{ s.ship_type === 'self' ? 'Self-ship' : (s.courier_name || 'Courier') }}</p>
+                  <p class="flex items-center gap-1.5 text-ink"><Truck :size="13" class="text-stone-400" />{{ s.courier_name || 'Courier' }}</p>
                   <p v-if="s.awb_number" class="text-xs text-stone-500">{{ s.awb_number }}</p>
                 </td>
                 <td>
@@ -351,7 +347,15 @@ watch(tab, () => { selected.value = new Set() })
                   <span v-if="s.payment_method === 'cod'" class="text-amber-700">COD {{ formatINR(s.cod_amount) }}</span>
                   <span v-else class="text-stone-500">Prepaid</span>
                 </td>
-                <td class="text-right"><ChevronRight :size="16" class="ml-auto text-stone-300" /></td>
+                <td class="text-right">
+                  <div class="flex items-center justify-end gap-2">
+                    <button v-if="s.awb_number && s.status !== 'cancelled'" type="button" class="btn-ghost btn-sm" :disabled="!!labelBusyId"
+                      @click.stop="label(s.id)" @keydown.enter.stop>
+                      <Loader2 v-if="labelBusyId === s.id" :size="13" class="animate-spin" /><FileText v-else :size="13" /> Label
+                    </button>
+                    <ChevronRight :size="16" class="text-stone-300" />
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -369,8 +373,14 @@ watch(tab, () => { selected.value = new Set() })
             <p v-if="s.attention && !['delivered','cancelled'].includes(s.status)" class="mt-1 flex items-center gap-1 text-xs text-amber-700"><AlertTriangle :size="12" />{{ s.attention }}</p>
             <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5 text-xs text-stone-500">
               <span class="flex min-w-0 items-center gap-1.5">
-                <component :is="s.ship_type === 'self' ? Package : Truck" :size="13" class="shrink-0" />
-                <span class="truncate">{{ s.ship_type === 'self' ? 'Self-ship' : (s.courier_name || 'Courier') }}<template v-if="s.awb_number"> · {{ s.awb_number }}</template></span>
+                <Truck :size="13" class="shrink-0" />
+                <span class="truncate">{{ s.courier_name || 'Courier' }}<template v-if="s.awb_number"> · {{ s.awb_number }}</template></span>
+              </span>
+              <span v-if="s.awb_number && s.status !== 'cancelled'" role="button" tabindex="0"
+                class="inline-flex shrink-0 items-center gap-1 rounded-md border border-stone-300 px-2 py-1 font-medium text-ink"
+                :class="labelBusyId ? 'pointer-events-none opacity-60' : ''"
+                @click.stop="label(s.id)" @keydown.enter.stop.prevent="label(s.id)">
+                <Loader2 v-if="labelBusyId === s.id" :size="12" class="animate-spin" /><FileText v-else :size="12" /> Label
               </span>
               <span class="flex shrink-0 items-center gap-1">
                 <span v-if="s.payment_method === 'cod'" class="font-medium text-amber-700">COD {{ formatINR(s.cod_amount) }}</span>

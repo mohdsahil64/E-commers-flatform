@@ -37,6 +37,23 @@ const addresses      = ref<Address[]>([])
 const selectedAddr   = ref('')
 const paymentMethod  = ref<'cod'|'online'>('cod')
 const placing        = ref(false)
+
+// One random key per checkout attempt. A double tap or a network retry sends the
+// same key, so the server returns the first order instead of creating another.
+// The key changes when the order details change (different cart, address...).
+let attempt: { sig: string; key: string } | null = null
+function checkoutKey(): string {
+  const sig = JSON.stringify([
+    paymentMethod.value, selectedAddr.value, appliedCoupon.value?.code, selectedListingIds.value,
+  ])
+  if (!attempt || attempt.sig !== sig) {
+    const rnd = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2) + Date.now().toString(36)
+    attempt = { sig, key: 'co-' + rnd }
+  }
+  return attempt.key
+}
 const error          = ref('')
 const loading        = ref(true)
 
@@ -101,8 +118,9 @@ const appliedCoupon  = ref<{ code: string; discount: number } | null>(null)
 const couponBusy     = ref(false)
 const couponError    = ref('')
 
+const platformFee    = computed(() => cart.platformFee || 0)
 const payableTotal   = computed(() =>
-  Math.max(0, cartSubtotal.value + shipping.value - (appliedCoupon.value?.discount || 0)),
+  Math.max(0, cartSubtotal.value + shipping.value + platformFee.value - (appliedCoupon.value?.discount || 0)),
 )
 
 // A coupon is eligible when the current subtotal meets its minimum order.
@@ -244,6 +262,7 @@ async function placeOrder() {
       selectedAddr.value,
       appliedCoupon.value?.code,
       selectedListingIds.value.length ? selectedListingIds.value : undefined,
+      checkoutKey(),
     )
 
     if (paymentMethod.value === 'online') {
@@ -428,7 +447,7 @@ function addrLine(a: Address): string {
           </p>
         </section>
 
-        <CheckoutPriceSummary :subtotal="cartSubtotal" :total="payableTotal" :coupon="appliedCoupon" />
+        <CheckoutPriceSummary :subtotal="cartSubtotal" :platform-fee="platformFee" :total="payableTotal" :coupon="appliedCoupon" />
 
         <button class="btn-primary w-full" @click="goToPayment">
           Continue to payment <ChevronRight :size="16" />
@@ -553,7 +572,7 @@ function addrLine(a: Address): string {
           <p v-if="error" class="mt-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">{{ error }}</p>
         </section>
 
-        <CheckoutPriceSummary :subtotal="cartSubtotal" :total="payableTotal" :coupon="appliedCoupon" />
+        <CheckoutPriceSummary :subtotal="cartSubtotal" :platform-fee="platformFee" :total="payableTotal" :coupon="appliedCoupon" />
 
         <button class="btn-primary w-full" @click="step = 3">
           Continue to review <ChevronRight :size="16" />
@@ -630,7 +649,7 @@ function addrLine(a: Address): string {
           </div>
         </section>
 
-        <CheckoutPriceSummary :subtotal="cartSubtotal" :total="payableTotal" :coupon="appliedCoupon" />
+        <CheckoutPriceSummary :subtotal="cartSubtotal" :platform-fee="platformFee" :total="payableTotal" :coupon="appliedCoupon" />
 
         <p v-if="error" class="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">{{ error }}</p>
 

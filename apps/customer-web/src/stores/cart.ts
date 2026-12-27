@@ -120,8 +120,18 @@ export const useCartStore = defineStore('cart', () => {
   async function updateQty(sellerListingId: string, quantity: number) {
     if (quantity < 1) return
     if (auth().isAuthenticated) {
-      await customer.updateCartItem(sellerListingId, quantity)
-      await refresh()
+      // Optimistic: show the new quantity at once, restore it if the update fails.
+      const before = items.value
+      items.value = before.map((i) => i.seller_listing_id === sellerListingId
+        ? { ...i, quantity, line_total: i.unit_price * quantity }
+        : i)
+      try {
+        await customer.updateCartItem(sellerListingId, quantity)
+      } catch (e) {
+        items.value = before
+        throw e
+      }
+      await refresh() // totals, discounts and stock limits come from the server
       return
     }
     const g = guest.value.find(x => x.seller_listing_id === sellerListingId)
@@ -130,7 +140,14 @@ export const useCartStore = defineStore('cart', () => {
 
   async function remove(sellerListingId: string) {
     if (auth().isAuthenticated) {
-      await customer.removeCartItem(sellerListingId)
+      const before = items.value
+      items.value = before.filter((i) => i.seller_listing_id !== sellerListingId) // optimistic
+      try {
+        await customer.removeCartItem(sellerListingId)
+      } catch (e) {
+        items.value = before
+        throw e
+      }
       await refresh()
       return
     }

@@ -49,6 +49,10 @@ type CreateShipmentInput struct {
 	// PickupLocation is the required courier-registered pickup nickname for this seller.
 	// Shipment creation must never fall back to the account default.
 	PickupLocation string
+	// PlatformFee is the order's flat platform fee carried by this shipment (0
+	// when another shipment of the same order already carries it). For COD it
+	// is already included in CODAmount.
+	PlatformFee float64
 	// Items are the line items in this seller's shipment (name/qty/price) so the
 	// courier manifest/label reflects the real contents.
 	Items []ShipmentItem

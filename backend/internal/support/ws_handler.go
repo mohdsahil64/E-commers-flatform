@@ -1,6 +1,7 @@
 package support
 
 import (
+	"errors"
 	"net"
 	"strings"
 
@@ -10,13 +11,35 @@ import (
 	"github.com/zolido/backend/internal/httpx"
 )
 
+// parseWSAccessToken prefers an Authorization: Bearer header. The query
+// parameter remains a temporary fallback for existing Seller/Admin portals.
+// A supplied but malformed/invalid Authorization header never falls back to
+// the query string, preventing ambiguous credential selection.
+func parseWSAccessToken(tokens *auth.Manager, authorization, queryToken string) (*auth.Claims, error) {
+	var accessToken string
+	if strings.TrimSpace(authorization) != "" {
+		parts := strings.Fields(authorization)
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
+			return nil, errors.New("invalid authorization header")
+		}
+		accessToken = parts[1]
+	} else {
+		accessToken = strings.TrimSpace(queryToken)
+	}
+	if accessToken == "" {
+		return nil, errors.New("missing access token")
+	}
+	return tokens.ParseAccess(accessToken)
+}
+
 // RegisterWS mounts the real-time support socket:
 //
-//	GET /support/ws?token=<access JWT>   (WebSocket upgrade)
+//	GET /support/ws (WebSocket upgrade)
+//	Authorization: Bearer <access JWT> (preferred)
+//	?token=<access JWT> (temporary compatibility fallback)
 //
-// Browsers cannot set an Authorization header on a WebSocket, so the access
-// token travels in the query string. The same socket serves all three portals;
-// what each one receives is decided by its verified identity (see Client.wants).
+// The same socket serves all three portals; what each one receives is
+// decided by its verified identity (see Client.wants).
 func (h *Handler) RegisterWS(r fiber.Router, tokens *auth.Manager, allowedOrigins []string, authRepo *auth.Repository) {
 	r.Get("/support/ws", func(c *fiber.Ctx) error {
 		if !strings.EqualFold(c.Get("Upgrade"), "websocket") ||
@@ -39,7 +62,7 @@ func (h *Handler) RegisterWS(r fiber.Router, tokens *auth.Manager, allowedOrigin
 			}
 		}
 
-		claims, err := tokens.ParseAccess(c.Query("token"))
+		claims, err := parseWSAccessToken(tokens, c.Get("Authorization"), c.Query("token"))
 		if err != nil {
 			return httpx.Unauthorized("invalid_token", "Invalid or expired token")
 		}

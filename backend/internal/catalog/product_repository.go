@@ -41,7 +41,9 @@ type CreateProductInput struct {
 	Attributes    map[string]any
 }
 
-// CreateProduct inserts a product row in 'draft' status and returns its id.
+// CreateProduct inserts a product row and returns its id. Products need no
+// admin approval: they are stored as 'approved' and only become visible on the
+// storefront once they have MinLiveImages photos (see LiveImagesSQL).
 func (r *ProductRepository) CreateProduct(ctx context.Context, tx pgx.Tx, in CreateProductInput) (string, error) {
 	season := in.Season
 	if season == "" {
@@ -51,7 +53,7 @@ func (r *ProductRepository) CreateProduct(ctx context.Context, tx pgx.Tx, in Cre
 	q := `INSERT INTO products
 	        (created_by_seller, title, slug, description, brand_id, gender_id,
 	         category_id, subcategory_id, hsn_code, tax_percent, season, attributes, status)
-	      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12,'{}'::jsonb),'draft')
+	      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12,'{}'::jsonb),'approved')
 	      RETURNING id`
 	run := func(row pgx.Row) error { return row.Scan(&id) }
 	if tx != nil {
@@ -334,7 +336,7 @@ func (r *ProductRepository) SubmitForReview(ctx context.Context, productID, sell
 func (r *ProductRepository) DeleteSellerProduct(ctx context.Context, productID, sellerID string) error {
 	ct, err := r.pool.Exec(ctx, `
 		DELETE FROM products
-		WHERE id = $1 AND created_by_seller = $2 AND status IN ('draft','rejected')`,
+		WHERE id = $1 AND created_by_seller = $2 AND status IN ('draft','rejected','approved')`,
 		productID, sellerID)
 	if err != nil {
 		return err
@@ -404,7 +406,7 @@ func (r *ProductRepository) GetProductForSeller(ctx context.Context, id, sellerI
 
 // GetProductBySlug returns an approved product by slug (storefront).
 func (r *ProductRepository) GetProductBySlug(ctx context.Context, slug string) (*Product, error) {
-	p, err := r.scanProduct(ctx, `WHERE p.slug = $1 AND p.status = 'approved'`, slug)
+	p, err := r.scanProduct(ctx, `WHERE p.slug = $1 AND p.status = 'approved' AND `+LiveImagesSQL, slug)
 	if err != nil {
 		return nil, err
 	}
@@ -525,7 +527,8 @@ func (r *ProductRepository) ListSellerProducts(ctx context.Context, sellerID, st
 	             p.gender_id, p.category_id, p.subcategory_id, p.status, p.rejection_reason,
 	             p.rating_avg, p.rating_count, p.hsn_code, p.tax_percent, p.season,
 	             p.created_by_seller, p.created_at, sl.selling_price, sl.mrp, sl.available_quantity,
-	             coalesce((SELECT file_key FROM product_images WHERE product_id = p.id ORDER BY is_primary DESC, sort_order LIMIT 1),'')
+	             coalesce((SELECT file_key FROM product_images WHERE product_id = p.id ORDER BY is_primary DESC, sort_order LIMIT 1),''),
+	             (SELECT count(*) FROM product_images WHERE product_id = p.id)
 	      FROM products p
 	      LEFT JOIN brands b ON b.id = p.brand_id
 	      LEFT JOIN LATERAL (
@@ -550,9 +553,11 @@ func (r *ProductRepository) ListSellerProducts(ctx context.Context, sellerID, st
 		if err := rows.Scan(&p.ID, &p.Title, &p.Slug, &p.Description, &p.BrandID, &p.BrandName,
 			&p.GenderID, &p.CategoryID, &p.SubcategoryID, &p.Status, &p.RejectionReason,
 			&p.RatingAvg, &p.RatingCount, &p.HSNCode, &p.TaxPercent, &p.Season,
-			&p.CreatedBySeller, &p.CreatedAt, &price, &mrp, &qty, &imgKey); err != nil {
+			&p.CreatedBySeller, &p.CreatedAt, &price, &mrp, &qty, &imgKey, &p.ImageCount); err != nil {
 			return nil, 0, err
 		}
+		p.MinImages = MinLiveImages
+		p.IsLive = p.Status == "approved" && p.ImageCount >= MinLiveImages
 		p.SellingPrice = price
 		p.MRP = mrp
 		p.AvailableQty = qty

@@ -142,7 +142,10 @@ func (r *Repository) AddItem(ctx context.Context, userID, listingID string, qty 
 	// Snapshot the current price.
 	var price float64
 	if err := r.pool.QueryRow(ctx,
-		`SELECT selling_price FROM seller_listings WHERE id = $1 AND status = 'active'`,
+		`SELECT sl.selling_price FROM seller_listings sl
+		 JOIN products p ON p.id = sl.product_id
+		 WHERE sl.id = $1 AND sl.status = 'active' AND p.status = 'approved'
+		   AND (SELECT count(*) FROM product_images pi WHERE pi.product_id = p.id) >= 3`,
 		listingID).Scan(&price); errors.Is(err, pgx.ErrNoRows) {
 		return httpx.NotFound("listing_not_found", "Product listing not available")
 	} else if err != nil {

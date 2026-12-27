@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -20,6 +21,11 @@ type Client struct {
 // If Redis is unavailable, it returns a no-op client (nil rdb) so the app
 // can still start without a Redis instance (dev/bypass mode).
 func Connect(ctx context.Context, url string) (*Client, error) {
+	// REDIS_URL empty or "off": run without Redis (single API server). Skips the
+	// connection attempt, so startup is not delayed by a failed ping.
+	if u := strings.TrimSpace(url); u == "" || strings.EqualFold(u, "off") {
+		return &Client{rdb: nil}, nil
+	}
 	opt, err := redis.ParseURL(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse redis url: %w", err)
@@ -88,6 +94,24 @@ func (c *Client) GetJSON(ctx context.Context, key string, dest any) (bool, error
 		return false, err
 	}
 	return true, nil
+}
+
+// TryLock takes a short-lived cluster-wide lock so that, when several API
+// servers run behind the load balancer, a scheduled job runs on only one of
+// them per tick. It returns true when this server got the lock. Without Redis
+// (single-server dev mode) it always returns true. The lock expires by itself
+// after ttl, so a crashed server never blocks the job forever.
+func (c *Client) TryLock(ctx context.Context, key string, ttl time.Duration) bool {
+	if c == nil || c.rdb == nil {
+		return true
+	}
+	ok, err := c.rdb.SetNX(ctx, "zolido:lock:"+key, "1", ttl).Result()
+	if err != nil {
+		// Redis hiccup: prefer running the job (all jobs are idempotent) over
+		// skipping it everywhere.
+		return true
+	}
+	return ok
 }
 
 // Delete removes one or more keys (used for cache invalidation).

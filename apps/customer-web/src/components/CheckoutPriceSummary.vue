@@ -4,6 +4,7 @@ import { formatINR } from '@zolido/shared'
 
 defineProps<{
   subtotal: number
+  platformFee: number
   total: number
   coupon?: { code: string; discount: number } | null
 }>()
@@ -24,6 +25,10 @@ defineProps<{
       <div class="flex justify-between">
         <span class="text-stone-500">Shipping</span>
         <span class="font-medium text-emerald-600">FREE</span>
+      </div>
+      <div v-if="platformFee > 0" class="flex justify-between">
+        <span class="text-stone-500">Platform fee</span>
+        <span class="font-medium">{{ formatINR(platformFee) }}</span>
       </div>
       <div class="flex justify-between border-t border-stone-100 pt-1.5 text-sm font-semibold">
         <span>Total</span>

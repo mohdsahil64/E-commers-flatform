@@ -82,6 +82,10 @@ func (h *Handler) generateAll(c *fiber.Ctx) error {
 func (h *Handler) RegisterAdmin(r fiber.Router) {
 	r.Get("/settlements", auth.RequirePermission(auth.PermSettlementView), h.all)
 	r.Get("/settlements/preview", auth.RequirePermission(auth.PermSettlementView), h.preview) // before /:id
+	// Payout sheet: everything still owed, with bank details (needs manage: bank data).
+	r.Get("/settlements/payouts", auth.RequirePermission(auth.PermSettlementManage), h.payouts)
+	r.Get("/settlements/payouts.csv", auth.RequirePermission(auth.PermSettlementManage), h.payoutsCSV)
+	r.Post("/settlements/bulk-settle", auth.RequirePermission(auth.PermSettlementManage), h.bulkSettle)
 	r.Get("/settlements/:id", auth.RequirePermission(auth.PermSettlementView), h.adminDetail)
 	r.Post("/settlements/generate", auth.RequirePermission(auth.PermSettlementManage), h.generate)
 	r.Post("/settlements/generate-all", auth.RequirePermission(auth.PermSettlementManage), h.generateAll)

@@ -2,7 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import {
-  ChevronRight, ChevronLeft, Save, Send, Info, UploadCloud, X, Star, Loader2,
+  ChevronRight, ChevronLeft, Save, Info, UploadCloud, X, Star, Loader2,
   Plus, FileSpreadsheet, ArrowLeft, Check, Trash2,
 } from 'lucide-vue-next'
 import type { Gender, Category } from '@zolido/types'
@@ -48,6 +48,7 @@ const SEASONS = [
 ]
 
 const MAX_IMAGE_MB = 5           // per-image size limit (client-side guard)
+const MIN_LIVE_IMAGES = 3       // photos needed before customers can see the product
 const MAX_IMAGES   = 8           // how many images a seller may attach
 
 const genders    = ref<Gender[]>([])
@@ -203,7 +204,7 @@ const imagePayload = computed(() => images.value.map(i => ({ key: i.key, alt: i.
 
 // ── Validation per step ───────────────────────────────────────
 const step1Valid = computed(() =>
-  form.value.title.trim().length > 1 && form.value.brand.trim().length > 0 && images.value.length > 0
+  form.value.title.trim().length > 1 && form.value.brand.trim().length > 0
 )
 const step2Valid = computed(() => !!selectedTypeSlug.value)
 const priceValid = computed(() => form.value.mrp > 0 && form.value.selling_price > 0 && form.value.selling_price <= form.value.mrp)
@@ -214,7 +215,6 @@ const step3Valid = computed(() => priceValid.value && (editing.value || selected
 function step1Error(): string {
   if (form.value.title.trim().length <= 1) return 'Enter a product title.'
   if (form.value.brand.trim().length === 0) return 'Enter a brand name.'
-  if (images.value.length === 0) return 'Upload at least one product image.'
   return ''
 }
 function step3Error(): string {
@@ -231,7 +231,7 @@ function next() {
   if (step.value < STEPS.length) step.value++
 }
 
-async function save(submit = false) {
+async function save() {
   error.value = ''
   if (!step1Valid.value) { error.value = step1Error(); step.value = 1; return }
   if (!step2Valid.value) { error.value = 'Pick a product type.'; step.value = 2; return }
@@ -253,10 +253,8 @@ async function save(submit = false) {
     if (editing.value) {
       // Sizes/stock are edited from Inventory; here we update core fields only.
       await seller.updateProduct(route.params.id as string, common)
-      if (submit) await seller.submitProduct(route.params.id as string).catch(() => {})
     } else {
-      const res = await seller.createProduct({ ...common, sizes: sizesPayload.value })
-      if (submit && res.id) await seller.submitProduct(res.id).catch(() => {})
+      await seller.createProduct({ ...common, sizes: sizesPayload.value })
     }
     router.push('/products')
   } catch (e) {
@@ -267,7 +265,7 @@ async function save(submit = false) {
 }
 
 const canDeleteProduct = computed(() =>
-  editing.value && (productStatus.value === 'draft' || productStatus.value === 'rejected'),
+  editing.value,
 )
 
 const progressPct = computed(() => Math.round((step.value / STEPS.length) * 100))
@@ -306,7 +304,7 @@ function goToStep(n: number) {
         <p class="mt-0.5 text-xs text-stone-500">
           {{ !editing && addMode === 'choose'
             ? 'Don’t know CSV? Use “Add many products” → Easy fill (Simple).'
-            : 'Products need admin approval before going live.' }}
+            : 'No approval needed. Products go live once they have 3 or more photos.' }}
         </p>
       </div>
       <button
@@ -316,7 +314,7 @@ function goToStep(n: number) {
         :disabled="deleting || saving"
         @click="deleteProduct"
       >
-        <Trash2 :size="13" /> {{ deleting ? 'Deleting…' : 'Delete draft' }}
+        <Trash2 :size="13" /> {{ deleting ? 'Deleting…' : 'Delete product' }}
       </button>
     </div>
 
@@ -412,8 +410,15 @@ function goToStep(n: number) {
           </div>
 
           <div>
-            <label class="label">Photos <span class="text-red-500">*</span></label>
-            <p class="field-hint mb-2">At least one photo. First image is the main photo. Max {{ MAX_IMAGES }}, {{ MAX_IMAGE_MB }}MB each.</p>
+            <label class="label">Photos</label>
+            <p class="field-hint mb-2">Add {{ MIN_LIVE_IMAGES }} or more photos to make the product visible to customers. First image is the main photo. Max {{ MAX_IMAGES }}, {{ MAX_IMAGE_MB }}MB each.</p>
+            <p
+              :class="['mb-2 flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium', images.length >= MIN_LIVE_IMAGES ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600']"
+            >
+              <Info :size="13" class="shrink-0" />
+              <template v-if="images.length >= MIN_LIVE_IMAGES">{{ images.length }} photos. This product will be live for customers.</template>
+              <template v-else>{{ images.length }} of {{ MIN_LIVE_IMAGES }} photos. Add {{ MIN_LIVE_IMAGES - images.length }} more to make it live. Until then it is not listed.</template>
+            </p>
 
             <div v-if="images.length" class="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
               <div
@@ -598,9 +603,12 @@ function goToStep(n: number) {
             <div class="flex justify-between gap-3 px-3.5 py-2.5"><span class="text-stone-500">Photos</span><span>{{ images.length }}</span></div>
           </div>
 
-          <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+          <div
+            :class="['flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs', images.length >= MIN_LIVE_IMAGES ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700']"
+          >
             <Info :size="14" class="mt-0.5 shrink-0" />
-            Submit sends this product to admin review before it appears on ZOLIDO.
+            <template v-if="images.length >= MIN_LIVE_IMAGES">This product goes live on ZOLIDO as soon as you save. No approval needed.</template>
+            <template v-else>This product will NOT be listed yet. Add {{ MIN_LIVE_IMAGES - images.length }} more photo{{ MIN_LIVE_IMAGES - images.length === 1 ? '' : 's' }} (minimum {{ MIN_LIVE_IMAGES }}) and it will go live automatically. You can edit it later to add photos.</template>
           </div>
         </div>
 
@@ -616,11 +624,8 @@ function goToStep(n: number) {
             Continue <ChevronRight :size="15" />
           </button>
           <template v-else>
-            <button type="button" class="btn-ghost" :disabled="saving" @click="save(false)">
-              <Save :size="15" /> Save draft
-            </button>
-            <button type="button" class="btn-primary" :disabled="saving" @click="save(true)">
-              <Send :size="15" /> {{ saving ? 'Saving…' : (editing ? 'Save & submit' : 'Submit for review') }}
+            <button type="button" class="btn-primary" :disabled="saving" @click="save()">
+              <Save :size="15" /> {{ saving ? 'Saving…' : (editing ? 'Save changes' : 'Save product') }}
             </button>
           </template>
         </div>

@@ -1,0 +1,22 @@
+# ZOLIDO background worker — sends queued e-mails (no HTTP port).
+#
+#   cd /www/wwwroot/carlitos/backend && go build -buildvcs=false -o zolido-worker ./cmd/worker
+#   cp infrastructure/systemd/zolido-worker.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now zolido-worker
+[Unit]
+Description=ZOLIDO queue worker
+After=network-online.target redis.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/www/wwwroot/carlitos/backend
+ExecStart=/www/wwwroot/carlitos/backend/zolido-worker
+Environment=APP_ENV=production
+Environment=QUEUE_WORKERS=4
+Environment=DB_MAX_CONNS=5
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

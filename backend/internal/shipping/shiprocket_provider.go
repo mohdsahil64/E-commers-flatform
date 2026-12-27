@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zolido/backend/internal/circuit"
 	"github.com/zolido/backend/internal/config"
 )
 
@@ -49,7 +50,7 @@ func NewShiprocketProvider(cfg config.ShippingConfig) Provider {
 		email:    cfg.APIKey,
 		password: cfg.APISecret,
 		base:     base,
-		http:     &http.Client{Timeout: 20 * time.Second},
+		http:     &http.Client{Timeout: 20 * time.Second, Transport: circuit.New("shiprocket", 5, 30*time.Second).Transport(nil)},
 	}
 }
 
