@@ -62,7 +62,9 @@ func (h *Handler) RegisterAdmin(r fiber.Router, manager *auth.Manager) {
 	r.Get("/products/:id", auth.RequirePermission(auth.PermProductView), h.adminGetProduct)
 	r.Post("/products/:id/approve", auth.RequirePermission(auth.PermProductApprove), h.adminApprove)
 	r.Post("/products/:id/reject", auth.RequirePermission(auth.PermProductReject), h.adminReject)
+	r.Get("/categories", auth.RequirePermission(auth.PermCategoryManage), h.adminCategoryTree)
 	r.Post("/categories", auth.RequirePermission(auth.PermCategoryManage), h.adminCreateCategory)
+	r.Patch("/categories/:id/visibility", auth.RequirePermission(auth.PermCategoryManage), h.adminSetCategoryVisibility)
 }
 
 // ---- public handlers ----
@@ -448,6 +450,39 @@ func (h *Handler) adminReject(c *fiber.Ctx) error {
 	return httpx.Message(c, "Product rejected")
 }
 
+func (h *Handler) adminCategoryTree(c *fiber.Ctx) error {
+	tree, err := h.svc.AdminCategoryTree(c.Context())
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, tree)
+}
+
+type categoryVisibilityBody struct {
+	IsActive *bool `json:"is_active"`
+}
+
+func (h *Handler) adminSetCategoryVisibility(c *fiber.Ctx) error {
+	var body categoryVisibilityBody
+	if err := c.BodyParser(&body); err != nil || body.IsActive == nil {
+		return httpx.BadRequest("validation_failed", "is_active is required")
+	}
+	cat, err := h.svc.tax.GetCategoryByID(c.Context(), c.Params("id"))
+	if err != nil {
+		return httpx.NotFound("category_not_found", "Category not found")
+	}
+	if cat.ParentID != nil && *body.IsActive {
+		parent, err := h.svc.tax.GetCategoryByID(c.Context(), *cat.ParentID)
+		if err != nil || !parent.IsActive {
+			return httpx.BadRequest("inactive_parent", "Activate the parent category first")
+		}
+	}
+	if err := h.svc.SetCategoryActive(c.Context(), c.Params("id"), *body.IsActive); err != nil {
+		return err
+	}
+	return httpx.Message(c, "Category visibility updated")
+}
+
 type createCategoryBody struct {
 	ParentID  *string `json:"parent_id"`
 	GenderID  *string `json:"gender_id"`
@@ -458,12 +493,41 @@ type createCategoryBody struct {
 
 func (h *Handler) adminCreateCategory(c *fiber.Ctx) error {
 	var body createCategoryBody
-	if err := c.BodyParser(&body); err != nil || body.Name == "" {
+	if err := c.BodyParser(&body); err != nil || strings.TrimSpace(body.Name) == "" {
 		return httpx.BadRequest("validation_failed", "Category name is required")
 	}
+	name := strings.TrimSpace(body.Name)
+	level := 0
+	genderID := body.GenderID
+	if body.ParentID != nil && strings.TrimSpace(*body.ParentID) != "" {
+		parent, err := h.svc.tax.GetCategoryByID(c.Context(), strings.TrimSpace(*body.ParentID))
+		if err != nil {
+			return httpx.BadRequest("invalid_parent", "Selected parent category does not exist")
+		}
+		if !parent.IsActive {
+			return httpx.BadRequest("inactive_parent", "An inactive category cannot be used as a parent")
+		}
+		if parent.Level >= 1 {
+			return httpx.BadRequest("category_depth_exceeded", "Categories can have one subcategory level only")
+		}
+		if genderID != nil && parent.GenderID != nil && *genderID != *parent.GenderID {
+			return httpx.BadRequest("gender_mismatch", "Subcategory gender must match its parent category")
+		}
+		if parent.GenderID != nil {
+			genderID = parent.GenderID
+		}
+		level = parent.Level + 1
+	}
+	exists, err := h.svc.tax.CategoryNameExists(c.Context(), body.ParentID, genderID, name)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return httpx.Conflict("category_exists", "A category with this name already exists at the selected level")
+	}
 	id, err := h.svc.tax.CreateCategory(c.Context(), Category{
-		ParentID: body.ParentID, GenderID: body.GenderID, Name: body.Name,
-		Slug: Slugify(body.Name) + "-" + shortID(), Level: body.Level,
+		ParentID: body.ParentID, GenderID: genderID, Name: name,
+		Slug: Slugify(name) + "-" + shortID(), Level: level,
 		SortOrder: body.SortOrder, IsActive: true,
 	})
 	if err != nil {

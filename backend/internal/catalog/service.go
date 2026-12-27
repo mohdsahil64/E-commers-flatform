@@ -18,12 +18,12 @@ type AuditHook func(ctx context.Context, actorID, action, productID string)
 // Service composes catalog repositories and enforces business rules for
 // product creation, submission and approval.
 type Service struct {
-	tax    *TaxonomyRepository
-	prod   *ProductRepository
-	store  *StorefrontRepository
-	inv    *inventory.Repository
-	audit  AuditHook
-	media  storage.Provider // optional; used to pull remote image URLs during CSV import
+	tax   *TaxonomyRepository
+	prod  *ProductRepository
+	store *StorefrontRepository
+	inv   *inventory.Repository
+	audit AuditHook
+	media storage.Provider // optional; used to pull remote image URLs during CSV import
 }
 
 // NewService builds a catalog Service.
@@ -61,6 +61,17 @@ func (s *Service) CategoryTree(ctx context.Context) ([]Category, error) {
 		return nil, err
 	}
 	return BuildTree(flat), nil
+}
+
+func (s *Service) AdminCategoryTree(ctx context.Context) ([]Category, error) {
+	flat, err := s.tax.ListAllCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return BuildTree(flat), nil
+}
+func (s *Service) SetCategoryActive(ctx context.Context, id string, active bool) error {
+	return s.tax.SetCategoryActive(ctx, id, active)
 }
 
 // ---- storefront ----

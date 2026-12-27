@@ -59,25 +59,105 @@ func (r *TaxonomyRepository) ListCategories(ctx context.Context) ([]Category, er
 	return out, rows.Err()
 }
 
-// BuildTree assembles a nested category tree from a flat list.
-func BuildTree(flat []Category) []Category {
-	byID := map[string]*Category{}
-	for i := range flat {
-		flat[i].Children = []Category{}
-		byID[flat[i].ID] = &flat[i]
+// ListAllCategories includes inactive records for the admin editor.
+func (r *TaxonomyRepository) ListAllCategories(ctx context.Context) ([]Category, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id,parent_id,gender_id,name,slug,level,description,image_key,sort_order,is_active FROM categories ORDER BY level,sort_order,name`)
+	if err != nil {
+		return nil, err
 	}
-	var roots []Category
-	for i := range flat {
-		c := &flat[i]
-		if c.ParentID != nil {
-			if parent, ok := byID[*c.ParentID]; ok {
-				parent.Children = append(parent.Children, *c)
-				continue
-			}
+	defer rows.Close()
+	var out []Category
+	for rows.Next() {
+		var c Category
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug, &c.Level, &c.Description, &c.ImageKey, &c.SortOrder, &c.IsActive); err != nil {
+			return nil, err
 		}
-		roots = append(roots, *c)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+func (r *TaxonomyRepository) SetCategoryActive(ctx context.Context, id string, active bool) error {
+	_, err := r.pool.Exec(ctx, `UPDATE categories SET is_active=$2 WHERE id=$1`, id, active)
+	return err
+}
+
+// BuildTree assembles a nested category tree from a flat list. Build the
+// parent/child index first, then materialize roots so children are not lost
+// when a root value is copied before its descendants are attached.
+func BuildTree(flat []Category) []Category {
+	byID := make(map[string]Category, len(flat))
+	childrenByParent := make(map[string][]string, len(flat))
+	var rootIDs []string
+
+	for _, category := range flat {
+		category.Children = nil
+		byID[category.ID] = category
+	}
+	for _, category := range flat {
+		if category.ParentID == nil {
+			rootIDs = append(rootIDs, category.ID)
+			continue
+		}
+		parentID := *category.ParentID
+		if _, ok := byID[parentID]; !ok {
+			// Preserve orphaned categories as roots instead of hiding them.
+			rootIDs = append(rootIDs, category.ID)
+			continue
+		}
+		childrenByParent[parentID] = append(childrenByParent[parentID], category.ID)
+	}
+
+	var build func(string, map[string]bool) Category
+	build = func(id string, path map[string]bool) Category {
+		category := byID[id]
+		if path[id] {
+			return category
+		}
+		nextPath := make(map[string]bool, len(path)+1)
+		for seen := range path {
+			nextPath[seen] = true
+		}
+		nextPath[id] = true
+		for _, childID := range childrenByParent[id] {
+			category.Children = append(category.Children, build(childID, nextPath))
+		}
+		return category
+	}
+
+	roots := make([]Category, 0, len(rootIDs))
+	for _, id := range rootIDs {
+		roots = append(roots, build(id, map[string]bool{}))
 	}
 	return roots
+}
+
+// GetCategoryByID returns a category by its ID, including inactive records for admin validation.
+func (r *TaxonomyRepository) GetCategoryByID(ctx context.Context, id string) (*Category, error) {
+	var c Category
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, parent_id, gender_id, name, slug, level, description,
+		       image_key, sort_order, is_active
+		FROM categories WHERE id = $1`, id).
+		Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug, &c.Level,
+			&c.Description, &c.ImageKey, &c.SortOrder, &c.IsActive)
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// CategoryNameExists checks for a sibling with the same normalized name and gender.
+func (r *TaxonomyRepository) CategoryNameExists(ctx context.Context, parentID, genderID *string, name string) (bool, error) {
+	var exists bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM categories
+			WHERE parent_id IS NOT DISTINCT FROM $1
+			  AND gender_id IS NOT DISTINCT FROM $2
+			  AND lower(trim(name)) = lower(trim($3))
+			  AND is_active = TRUE
+		)`, parentID, genderID, name).Scan(&exists)
+	return exists, err
 }
 
 // GetCategoryBySlug returns a single category by its slug.

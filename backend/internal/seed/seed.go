@@ -139,7 +139,10 @@ func seedAdmin(ctx context.Context, pool *pgxpool.Pool, cost int) (string, error
 func seedTaxonomy(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		// Genders.
-		genders := []struct{ code, name string; sort int }{
+		genders := []struct {
+			code, name string
+			sort       int
+		}{
 			{"men", "Men", 1}, {"women", "Women", 2}, {"boys", "Boys", 3}, {"girls", "Girls", 4},
 		}
 		for _, g := range genders {
@@ -168,6 +171,21 @@ func seedTaxonomy(ctx context.Context, pool *pgxpool.Pool) error {
 				{"T-Shirts", "boys-tshirts"}}},
 			{"girls", "Clothing", "girls-clothing", []struct{ name, slug string }{
 				{"Dresses", "girls-dresses"}}},
+			{"men", "Footwear", "men-footwear", nil},
+			{"men", "Innerwear", "men-innerwear", []struct{ name, slug string }{
+				{"Underwear", "men-underwear"}}},
+			{"women", "Bottomwear", "women-bottomwear", nil},
+			{"women", "Footwear", "women-footwear", nil},
+			{"women", "Innerwear", "women-innerwear", []struct{ name, slug string }{
+				{"Underwear", "women-underwear"}}},
+			{"boys", "Bottomwear", "boys-bottomwear", nil},
+			{"boys", "Footwear", "boys-footwear", nil},
+			{"boys", "Innerwear", "boys-innerwear", []struct{ name, slug string }{
+				{"Underwear", "boys-underwear"}}},
+			{"girls", "Bottomwear", "girls-bottomwear", nil},
+			{"girls", "Footwear", "girls-footwear", nil},
+			{"girls", "Innerwear", "girls-innerwear", []struct{ name, slug string }{
+				{"Underwear", "girls-underwear"}}},
 		}
 		for _, c := range cats {
 			var parentID string
@@ -373,15 +391,30 @@ func seedProducts(ctx context.Context, pool *pgxpool.Pool, sellerID, adminID str
 		}
 	}{
 		{"Classic Cotton T-Shirt", "classic-cotton-tshirt", "zolido-basics", "men", "men-topwear", "men-tshirts", 999, 649,
-			[]struct{ size string; stock int }{{"S", 12}, {"M", 20}, {"L", 15}, {"XL", 8}}},
+			[]struct {
+				size  string
+				stock int
+			}{{"S", 12}, {"M", 20}, {"L", 15}, {"XL", 8}}},
 		{"Slim Fit Denim Jeans", "slim-fit-denim-jeans", "nova-denim", "men", "men-bottomwear", "men-jeans", 2999, 1799,
-			[]struct{ size string; stock int }{{"30", 6}, {"32", 10}, {"34", 7}, {"36", 4}}},
+			[]struct {
+				size  string
+				stock int
+			}{{"30", 6}, {"32", 10}, {"34", 7}, {"36", 4}}},
 		{"Floral Summer Dress", "floral-summer-dress", "urban-thread", "women", "women-western", "women-dresses", 2499, 1499,
-			[]struct{ size string; stock int }{{"S", 10}, {"M", 12}, {"L", 8}}},
+			[]struct {
+				size  string
+				stock int
+			}{{"S", 10}, {"M", 12}, {"L", 8}}},
 		{"Handloom Cotton Kurta", "handloom-cotton-kurta", "ethnika", "women", "women-ethnic", "women-kurtas", 1999, 1299,
-			[]struct{ size string; stock int }{{"M", 9}, {"L", 7}, {"XL", 4}}},
+			[]struct {
+				size  string
+				stock int
+			}{{"M", 9}, {"L", 7}, {"XL", 4}}},
 		{"Kids Graphic Tee", "kids-graphic-tee", "zolido-basics", "boys", "boys-clothing", "boys-tshirts", 799, 499,
-			[]struct{ size string; stock int }{{"XS", 20}, {"S", 18}, {"M", 12}}},
+			[]struct {
+				size  string
+				stock int
+			}{{"XS", 20}, {"S", 18}, {"M", 12}}},
 	}
 
 	for _, p := range products {
