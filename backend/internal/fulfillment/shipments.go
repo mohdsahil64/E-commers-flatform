@@ -155,6 +155,19 @@ func (s *Service) CreateForOrder(ctx context.Context, orderID, sellerID string) 
 	var isCOD bool
 	_ = s.repo.pool.QueryRow(ctx, `SELECT payment_method='cod' FROM orders WHERE id=$1`, orderID).Scan(&isCOD)
 
+	// The order's platform fee rides on the first live shipment only, so a
+	// multi-seller order (or a re-booked parcel) never charges it twice.
+	var platformFee float64
+	_ = s.repo.pool.QueryRow(ctx, `
+		SELECT CASE WHEN EXISTS (
+			SELECT 1 FROM shipments WHERE order_id=$1 AND direction='forward'
+			  AND status <> 'cancelled' AND platform_fee > 0)
+		THEN 0 ELSE o.platform_fee_total END
+		FROM orders o WHERE o.id=$1`, orderID).Scan(&platformFee)
+	if isCOD {
+		codAmount += platformFee // customer pays the fee to the courier with the items
+	}
+
 	created, err := s.courier.CreateShipment(ctx, shipping.CreateShipmentInput{
 		OrderNumber:    orderNumber,
 		Pickup:         pickup,
@@ -164,6 +177,7 @@ func (s *Service) CreateForOrder(ctx context.Context, orderID, sellerID string) 
 		CODAmount:      codAmount,
 		PickupLocation: nickname,
 		Items:          shipItems,
+		PlatformFee:    platformFee,
 	})
 	if err != nil {
 		return nil, httpx.Internal("courier error: " + err.Error())
@@ -174,11 +188,11 @@ func (s *Service) CreateForOrder(ctx context.Context, orderID, sellerID string) 
 		freight := float64(created.FreightMinor) / 100.0
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO shipments (order_id, seller_id, provider, ship_type, awb_number, courier_name,
-				label_key, status, direction, tracking_url, provider_shipment_id, freight_charge)
-			VALUES ($1,$2,$3,'courier',$4,$5,$6,'label_generated','forward',$7,$8,$9)
+				label_key, status, direction, tracking_url, provider_shipment_id, freight_charge, platform_fee)
+			VALUES ($1,$2,$3,'courier',$4,$5,$6,'label_generated','forward',$7,$8,$9,$10)
 			RETURNING id`,
 			orderID, sellerID, s.courier.Name(), created.AWBNumber, created.Courier,
-			created.LabelURL, created.TrackingURL, created.ProviderShipmentID, freight).Scan(&shipmentID); err != nil {
+			created.LabelURL, created.TrackingURL, created.ProviderShipmentID, freight, platformFee).Scan(&shipmentID); err != nil {
 			return err
 		}
 		// Link the seller's order items to this shipment + mark ready_to_ship.

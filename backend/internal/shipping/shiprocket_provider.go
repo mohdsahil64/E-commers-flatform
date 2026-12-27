@@ -197,7 +197,12 @@ func (p *shiprocketProvider) CreateShipment(ctx context.Context, in CreateShipme
 		subTotal = in.CODAmount
 	}
 	if in.COD {
-		subTotal = in.CODAmount // COD amount is the authoritative collectable
+		// COD amount is the authoritative collectable; the platform fee inside it
+		// is sent separately as transaction_charges so it shows on the invoice.
+		subTotal = in.CODAmount - in.PlatformFee
+	}
+	if subTotal < 0 {
+		subTotal = 0
 	}
 
 	// 1) Create an adhoc order from THIS seller's pickup location.
@@ -218,7 +223,9 @@ func (p *shiprocketProvider) CreateShipment(ctx context.Context, in CreateShipme
 		"order_items":           items,
 		"payment_method":        codMethod(in.COD),
 		"sub_total":             subTotal,
-		"length":                10, "breadth": 10, "height": 5,
+		// Platform fee appears on the Shiprocket invoice as "Transaction charges".
+		"transaction_charges": in.PlatformFee,
+		"length":              10, "breadth": 10, "height": 5,
 		"weight": float64(maxInt(in.WeightGrams, 100)) / 1000.0,
 	}
 	var created struct {

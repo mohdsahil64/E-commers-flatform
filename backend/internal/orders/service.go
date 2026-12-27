@@ -598,7 +598,35 @@ func (s *Service) GetForSeller(ctx context.Context, id, sellerID string) (*Order
 	if err == ErrNotFound {
 		return nil, httpx.NotFound("order_not_found", "Order not found")
 	}
+	sellerView(o, sellerID)
 	return o, err
+}
+
+// sellerView rewrites an order's money fields to what the SELLER should see:
+// the total is just the price the seller set for their own items. What the
+// customer paid on top (platform fee, tax, shipping, coupon) is never exposed
+// to sellers, in the API response as much as on screen.
+func sellerView(o *Order, sellerID string) {
+	if o == nil || len(o.Items) == 0 {
+		return
+	}
+	// Only this seller's own lines (a multi-seller order must not leak others').
+	mine := make([]OrderItem, 0, len(o.Items))
+	var total float64
+	for _, it := range o.Items {
+		if it.SellerID == sellerID {
+			mine = append(mine, it)
+			total += it.GrossAmount
+		}
+	}
+	o.Items = mine
+	total = round2(total)
+	o.ItemsSubtotal = total
+	o.GrandTotal = total
+	o.DiscountTotal = 0
+	o.TaxTotal = 0
+	o.ShippingTotal = 0
+	o.PlatformFeeTotal = 0
 }
 
 // HistoryForCustomerUser returns status history only for the customer's order.
@@ -642,14 +670,64 @@ func (s *Service) ListForCustomerUser(ctx context.Context, userID string, limit,
 }
 
 func (s *Service) ListForSeller(ctx context.Context, sellerID, itemStatus string, limit, offset int) ([]Order, int64, error) {
-	return s.repo.ListForSeller(ctx, sellerID, itemStatus, limit, offset)
+	list, total, err := s.repo.ListForSeller(ctx, sellerID, itemStatus, limit, offset)
+	if err == nil {
+		err = s.sellerTotals(ctx, list, sellerID)
+	}
+	return list, total, err
+}
+
+// sellerTotals rewrites each listed order's money fields to this seller's own
+// items total (list queries carry no item rows). One batched query for the page.
+func (s *Service) sellerTotals(ctx context.Context, list []Order, sellerID string) error {
+	if len(list) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(list))
+	for _, o := range list {
+		ids = append(ids, o.ID)
+	}
+	rows, err := s.repo.Pool().Query(ctx, `
+		SELECT order_id::text, coalesce(sum(gross_amount), 0)::float8
+		FROM order_items WHERE seller_id = $1 AND order_id = ANY($2)
+		GROUP BY order_id`, sellerID, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	totals := make(map[string]float64, len(list))
+	for rows.Next() {
+		var id string
+		var t float64
+		if err := rows.Scan(&id, &t); err != nil {
+			return err
+		}
+		totals[id] = round2(t)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range list {
+		t := totals[list[i].ID]
+		list[i].ItemsSubtotal = t
+		list[i].GrandTotal = t
+		list[i].DiscountTotal = 0
+		list[i].TaxTotal = 0
+		list[i].ShippingTotal = 0
+		list[i].PlatformFeeTotal = 0
+	}
+	return nil
 }
 
 // ListForSellerFiltered returns a seller's orders with status + date-range filters.
 func (s *Service) ListForSellerFiltered(ctx context.Context, sellerID, itemStatus, from, to string, limit, offset int) ([]Order, int64, error) {
-	return s.repo.ListForSellerFiltered(ctx, SellerOrderFilter{
+	list, total, err := s.repo.ListForSellerFiltered(ctx, SellerOrderFilter{
 		SellerID: sellerID, ItemStatus: itemStatus, DateFrom: from, DateTo: to, Limit: limit, Offset: offset,
 	})
+	if err == nil {
+		err = s.sellerTotals(ctx, list, sellerID)
+	}
+	return list, total, err
 }
 
 func (s *Service) ListAll(ctx context.Context, status string, limit, offset int) ([]Order, int64, error) {
