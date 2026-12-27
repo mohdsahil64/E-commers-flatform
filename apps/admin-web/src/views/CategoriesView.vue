@@ -117,27 +117,6 @@ function deleteCategory(sectionId: string, categoryId: string, parentId: string,
   }
   window.alert('Deletion was not performed. This is a backend category; a supported delete API is not available, and no backend data was changed.')
 }
-function deleteLocalSection(id: string) {
-  const section = localSections.value.find(item => item.id === id)
-  if (!section) return
-  if (!window.confirm(`Delete the local preview section "${section.name}" and all its preview categories?`)) return
-  localSections.value = localSections.value.filter(item => item.id !== id)
-  delete localGroupState.value[id]
-}
-function deleteLocalCategory(sectionId: string, categoryId: string, parentId = '') {
-  const section = localSections.value.find(item => item.id === sectionId)
-  if (!section) return
-  const items = parentId ? section.categories.find(item => item.id === parentId)?.children : section.categories
-  if (!items) return
-  const target = items.find(item => item.id === categoryId)
-  if (!target || !window.confirm(`Delete "${target.name}" and its preview subcategories?`)) return
-  if (parentId) {
-    const parent = section.categories.find(item => item.id === parentId)
-    if (parent) parent.children = (parent.children ?? []).filter(item => item.id !== categoryId)
-  } else {
-    section.categories = section.categories.filter(item => item.id !== categoryId)
-  }
-}
 function openCategoryForm(genderId: string, parentId = '') {
   form.value = { name: '', parent_id: parentId, gender_id: genderId }
   error.value = ''
