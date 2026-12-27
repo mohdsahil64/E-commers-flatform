@@ -90,6 +90,17 @@ func (s *Service) CategoryTree(ctx context.Context) ([]Category, error) {
 	return BuildTree(flat), nil
 }
 
+func (s *Service) AdminCategoryTree(ctx context.Context) ([]Category, error) {
+	flat, err := s.tax.ListAllCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return BuildTree(flat), nil
+}
+func (s *Service) SetCategoryActive(ctx context.Context, id string, active bool) error {
+	return s.tax.SetCategoryActive(ctx, id, active)
+}
+
 // ---- storefront ----
 
 // Search runs the storefront listing query.

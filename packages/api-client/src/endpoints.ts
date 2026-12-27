@@ -308,7 +308,9 @@ export const adminApi = (c: ApiClient) => ({
   product: (id: string) => c.get<Product>(`/admin/products/${id}`),
   approveProduct: (id: string) => c.post<void>(`/admin/products/${id}/approve`),
   rejectProduct: (id: string, reason: string) => c.post<void>(`/admin/products/${id}/reject`, { reason }),
+  categories: () => c.get<Category[]>('/admin/categories'),
   createCategory: (body: Record<string, unknown>) => c.post<{ id: string }>('/admin/categories', body),
+  setCategoryVisibility: (id: string, is_active: boolean) => c.patch<void>('/admin/categories/' + id + '/visibility', { is_active }),
 
   orders: (params?: Record<string, unknown>) => c.getWithMeta<Order[]>('/admin/orders', params),
   order: (id: string) => c.get<Order>(`/admin/orders/${id}`),
