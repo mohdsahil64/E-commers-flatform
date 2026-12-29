@@ -37,6 +37,9 @@ export const PAGE_ACCESS: Record<string, string[]> = {
 
   collections: ['collection.manage'],
   banners: ['banner.manage'],
+  'header-management': ['settings.manage'],
+  'storefront-content': ['settings.manage'],
+  'footer-management': ['settings.manage'],
   team: ['banner.manage'],
   coupons: ['coupon.manage'],
   promotions: ['coupon.manage'],

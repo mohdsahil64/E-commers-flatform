@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -36,11 +37,20 @@ func (r *TaxonomyRepository) ListGenders(ctx context.Context) ([]Gender, error) 
 	return out, rows.Err()
 }
 
+// CreateDepartment adds a top-level storefront department. The legacy genders
+// table remains the compatibility store for existing product/category foreign keys.
+func (r *TaxonomyRepository) CreateDepartment(ctx context.Context, name, code string, sortOrder int) (string, error) {
+	var id string
+	err := r.pool.QueryRow(ctx, `INSERT INTO genders (code,name,sort_order,is_active)
+ VALUES ($1,$2,$3,TRUE) RETURNING id`, code, name, sortOrder).Scan(&id)
+	return id, err
+}
+
 // ListCategories returns all active categories (flat). Callers can build a tree.
 func (r *TaxonomyRepository) ListCategories(ctx context.Context) ([]Category, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, parent_id, gender_id, name, slug, level, description,
-		       image_key, sort_order, is_active
+		       image_key, offer_text, cta_text, destination_slug, destination_url, show_on_home, heading_font_size,offer_font_size,button_font_size,heading_font_family,offer_font_family,button_font_family,heading_color,offer_color,button_text_color,button_bg_color,card_bg_color,card_border_color, sort_order, is_active
 		FROM categories WHERE is_active = TRUE
 		ORDER BY level, sort_order, name`)
 	if err != nil {
@@ -51,7 +61,7 @@ func (r *TaxonomyRepository) ListCategories(ctx context.Context) ([]Category, er
 	for rows.Next() {
 		var c Category
 		if err := rows.Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug,
-			&c.Level, &c.Description, &c.ImageKey, &c.SortOrder, &c.IsActive); err != nil {
+			&c.Level, &c.Description, &c.ImageKey, &c.OfferText, &c.CTAText, &c.DestinationSlug, &c.DestinationURL, &c.ShowOnHome, &c.HeadingFontSize, &c.OfferFontSize, &c.ButtonFontSize, &c.HeadingFontFamily, &c.OfferFontFamily, &c.ButtonFontFamily, &c.HeadingColor, &c.OfferColor, &c.ButtonTextColor, &c.ButtonBgColor, &c.CardBgColor, &c.CardBorderColor, &c.SortOrder, &c.IsActive); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -61,7 +71,7 @@ func (r *TaxonomyRepository) ListCategories(ctx context.Context) ([]Category, er
 
 // ListAllCategories includes inactive records for the admin editor.
 func (r *TaxonomyRepository) ListAllCategories(ctx context.Context) ([]Category, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id,parent_id,gender_id,name,slug,level,description,image_key,sort_order,is_active FROM categories ORDER BY level,sort_order,name`)
+	rows, err := r.pool.Query(ctx, `SELECT id,parent_id,gender_id,name,slug,level,description,image_key,offer_text,cta_text,destination_slug,destination_url,show_on_home,heading_font_size,offer_font_size,button_font_size,heading_font_family,offer_font_family,button_font_family,heading_color,offer_color,button_text_color,button_bg_color,card_bg_color,card_border_color,sort_order,is_active FROM categories ORDER BY level,sort_order,name`)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +79,7 @@ func (r *TaxonomyRepository) ListAllCategories(ctx context.Context) ([]Category,
 	var out []Category
 	for rows.Next() {
 		var c Category
-		if err := rows.Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug, &c.Level, &c.Description, &c.ImageKey, &c.SortOrder, &c.IsActive); err != nil {
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug, &c.Level, &c.Description, &c.ImageKey, &c.OfferText, &c.CTAText, &c.DestinationSlug, &c.DestinationURL, &c.ShowOnHome, &c.HeadingFontSize, &c.OfferFontSize, &c.ButtonFontSize, &c.HeadingFontFamily, &c.OfferFontFamily, &c.ButtonFontFamily, &c.HeadingColor, &c.OfferColor, &c.ButtonTextColor, &c.ButtonBgColor, &c.CardBgColor, &c.CardBorderColor, &c.SortOrder, &c.IsActive); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -78,6 +88,37 @@ func (r *TaxonomyRepository) ListAllCategories(ctx context.Context) ([]Category,
 }
 func (r *TaxonomyRepository) SetCategoryActive(ctx context.Context, id string, active bool) error {
 	_, err := r.pool.Exec(ctx, `UPDATE categories SET is_active=$2 WHERE id=$1`, id, active)
+	return err
+}
+
+// SetCategoryImageKey updates only the image reference for one category.
+func (r *TaxonomyRepository) SetCategoryImageKey(ctx context.Context, id string, imageKey *string) (*Category, error) {
+	var c Category
+	err := r.pool.QueryRow(ctx, `
+		UPDATE categories SET image_key = $2
+		WHERE id = $1
+		RETURNING id, parent_id, gender_id, name, slug, level, description, image_key, offer_text, cta_text, destination_slug, destination_url, show_on_home, heading_font_size,offer_font_size,button_font_size,heading_font_family,offer_font_family,button_font_family,heading_color,offer_color,button_text_color,button_bg_color,card_bg_color,card_border_color, sort_order, is_active`, id, imageKey).
+		Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug, &c.Level, &c.Description, &c.ImageKey, &c.OfferText, &c.CTAText, &c.DestinationSlug, &c.DestinationURL, &c.ShowOnHome, &c.HeadingFontSize, &c.OfferFontSize, &c.ButtonFontSize, &c.HeadingFontFamily, &c.OfferFontFamily, &c.ButtonFontFamily, &c.HeadingColor, &c.OfferColor, &c.ButtonTextColor, &c.ButtonBgColor, &c.CardBgColor, &c.CardBorderColor, &c.SortOrder, &c.IsActive)
+	if err == pgx.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// UpdateCategoryCard updates homepage merchandising settings for one category.
+func (r *TaxonomyRepository) UpdateCategoryCard(ctx context.Context, c Category) error {
+	_, err := r.pool.Exec(ctx, `UPDATE categories SET offer_text=$2, cta_text=$3, destination_url=$4, show_on_home=$5,
+		heading_font_size=$6, offer_font_size=$7, button_font_size=$8,
+		heading_font_family=$9, offer_font_family=$10, button_font_family=$11,
+		heading_color=$12, offer_color=$13, button_text_color=$14, button_bg_color=$15,
+		card_bg_color=$16, card_border_color=$17 WHERE id=$1`,
+		c.ID, c.OfferText, c.CTAText, c.DestinationURL, c.ShowOnHome,
+		c.HeadingFontSize, c.OfferFontSize, c.ButtonFontSize,
+		c.HeadingFontFamily, c.OfferFontFamily, c.ButtonFontFamily,
+		c.HeadingColor, c.OfferColor, c.ButtonTextColor, c.ButtonBgColor, c.CardBgColor, c.CardBorderColor)
 	return err
 }
 
@@ -136,10 +177,10 @@ func (r *TaxonomyRepository) GetCategoryByID(ctx context.Context, id string) (*C
 	var c Category
 	err := r.pool.QueryRow(ctx, `
 		SELECT id, parent_id, gender_id, name, slug, level, description,
-		       image_key, sort_order, is_active
+		       image_key, offer_text, cta_text, destination_slug, destination_url, show_on_home, heading_font_size,offer_font_size,button_font_size,heading_font_family,offer_font_family,button_font_family,heading_color,offer_color,button_text_color,button_bg_color,card_bg_color,card_border_color, sort_order, is_active
 		FROM categories WHERE id = $1`, id).
 		Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug, &c.Level,
-			&c.Description, &c.ImageKey, &c.SortOrder, &c.IsActive)
+			&c.Description, &c.ImageKey, &c.OfferText, &c.CTAText, &c.DestinationSlug, &c.DestinationURL, &c.ShowOnHome, &c.HeadingFontSize, &c.OfferFontSize, &c.ButtonFontSize, &c.HeadingFontFamily, &c.OfferFontFamily, &c.ButtonFontFamily, &c.HeadingColor, &c.OfferColor, &c.ButtonTextColor, &c.ButtonBgColor, &c.CardBgColor, &c.CardBorderColor, &c.SortOrder, &c.IsActive)
 	if err != nil {
 		return nil, err
 	}
@@ -165,10 +206,10 @@ func (r *TaxonomyRepository) GetCategoryBySlug(ctx context.Context, slug string)
 	var c Category
 	err := r.pool.QueryRow(ctx, `
 		SELECT id, parent_id, gender_id, name, slug, level, description,
-		       image_key, sort_order, is_active
+		       image_key, offer_text, cta_text, destination_slug, destination_url, show_on_home, heading_font_size,offer_font_size,button_font_size,heading_font_family,offer_font_family,button_font_family,heading_color,offer_color,button_text_color,button_bg_color,card_bg_color,card_border_color, sort_order, is_active
 		FROM categories WHERE slug = $1 AND is_active = TRUE`, slug).
 		Scan(&c.ID, &c.ParentID, &c.GenderID, &c.Name, &c.Slug, &c.Level,
-			&c.Description, &c.ImageKey, &c.SortOrder, &c.IsActive)
+			&c.Description, &c.ImageKey, &c.OfferText, &c.CTAText, &c.DestinationSlug, &c.DestinationURL, &c.ShowOnHome, &c.HeadingFontSize, &c.OfferFontSize, &c.ButtonFontSize, &c.HeadingFontFamily, &c.OfferFontFamily, &c.ButtonFontFamily, &c.HeadingColor, &c.OfferColor, &c.ButtonTextColor, &c.ButtonBgColor, &c.CardBgColor, &c.CardBorderColor, &c.SortOrder, &c.IsActive)
 	if err != nil {
 		return nil, err
 	}

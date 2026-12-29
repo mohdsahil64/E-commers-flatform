@@ -236,6 +236,23 @@ export interface Category {
   level: number
   description: string
   image_key: string | null
+  offer_text: string
+  cta_text: string
+  destination_slug: string
+  destination_url: string
+  heading_font_size: number
+  offer_font_size: number
+  button_font_size: number
+  heading_font_family: string
+  offer_font_family: string
+  button_font_family: string
+  heading_color: string
+  offer_color: string
+  button_text_color: string
+  button_bg_color: string
+  card_bg_color: string
+  card_border_color: string
+  show_on_home: boolean
   sort_order: number
   is_active: boolean
   children?: Category[]
@@ -362,8 +379,11 @@ export interface CartItem {
   size?: string
   quantity: number
   unit_price: number
+  /** Original listed price returned by the cart API. */
   mrp: number
+  /** Per-unit discount returned by the cart API. */
   unit_discount: number
+  /** Total discount for this cart line returned by the cart API. */
   line_discount: number
   available_quantity: number
   line_total: number

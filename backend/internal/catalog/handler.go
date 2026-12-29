@@ -63,7 +63,10 @@ func (h *Handler) RegisterAdmin(r fiber.Router, manager *auth.Manager) {
 	r.Post("/products/:id/approve", auth.RequirePermission(auth.PermProductApprove), h.adminApprove)
 	r.Post("/products/:id/reject", auth.RequirePermission(auth.PermProductReject), h.adminReject)
 	r.Get("/categories", auth.RequirePermission(auth.PermCategoryManage), h.adminCategoryTree)
+	r.Post("/departments", auth.RequirePermission(auth.PermCategoryManage), h.adminCreateDepartment)
 	r.Post("/categories", auth.RequirePermission(auth.PermCategoryManage), h.adminCreateCategory)
+	r.Put("/categories/:id", auth.RequirePermission(auth.PermCategoryManage), h.adminUpdateCategoryImage)
+	r.Patch("/categories/:id/card", auth.RequirePermission(auth.PermCategoryManage), h.adminUpdateCategoryCard)
 	r.Patch("/categories/:id/visibility", auth.RequirePermission(auth.PermCategoryManage), h.adminSetCategoryVisibility)
 }
 
@@ -481,6 +484,111 @@ func (h *Handler) adminSetCategoryVisibility(c *fiber.Ctx) error {
 		return err
 	}
 	return httpx.Message(c, "Category visibility updated")
+}
+
+// adminUpdateCategoryImage changes only image_key; omitted and null are distinct.
+func (h *Handler) adminUpdateCategoryImage(c *fiber.Ctx) error {
+	var body map[string]any
+	if err := c.BodyParser(&body); err != nil || body == nil {
+		return httpx.BadRequest("validation_failed", "A JSON body with image_key is required")
+	}
+	raw, exists := body["image_key"]
+	if !exists {
+		return httpx.BadRequest("validation_failed", "image_key is required")
+	}
+	var imageKey *string
+	if raw != nil {
+		value, ok := raw.(string)
+		if !ok || strings.TrimSpace(value) == "" {
+			return httpx.BadRequest("validation_failed", "image_key must be a non-empty storage key or null")
+		}
+		value = strings.TrimSpace(value)
+		if strings.Contains(value, "..") || strings.HasPrefix(value, "/") || strings.Contains(value, "\\") {
+			return httpx.BadRequest("invalid_image_key", "Invalid image storage key")
+		}
+		imageKey = &value
+	}
+	category, err := h.svc.SetCategoryImageKey(c.Context(), c.Params("id"), imageKey)
+	if err != nil {
+		if err == ErrNotFound {
+			return httpx.NotFound("category_not_found", "Category not found")
+		}
+		return err
+	}
+	return httpx.OK(c, category)
+}
+
+type updateCategoryCardBody struct {
+	OfferText         string `json:"offer_text"`
+	CTAText           string `json:"cta_text"`
+	DestinationURL    string `json:"destination_url"`
+	ShowOnHome        bool   `json:"show_on_home"`
+	HeadingFontSize   int    `json:"heading_font_size"`
+	OfferFontSize     int    `json:"offer_font_size"`
+	ButtonFontSize    int    `json:"button_font_size"`
+	HeadingFontFamily string `json:"heading_font_family"`
+	OfferFontFamily   string `json:"offer_font_family"`
+	ButtonFontFamily  string `json:"button_font_family"`
+	HeadingColor      string `json:"heading_color"`
+	OfferColor        string `json:"offer_color"`
+	ButtonTextColor   string `json:"button_text_color"`
+	ButtonBgColor     string `json:"button_bg_color"`
+	CardBgColor       string `json:"card_bg_color"`
+	CardBorderColor   string `json:"card_border_color"`
+}
+
+func (h *Handler) adminUpdateCategoryCard(c *fiber.Ctx) error {
+	var body updateCategoryCardBody
+	if err := c.BodyParser(&body); err != nil {
+		return httpx.BadRequest("validation_failed", "Invalid category card settings")
+	}
+	if strings.TrimSpace(body.CTAText) == "" {
+		body.CTAText = "SHOP NOW"
+	}
+	if body.HeadingFontSize < 10 || body.HeadingFontSize > 28 || body.OfferFontSize < 12 || body.OfferFontSize > 36 || body.ButtonFontSize < 10 || body.ButtonFontSize > 24 {
+		return httpx.BadRequest("invalid_font_size", "Font sizes are outside the allowed range")
+	}
+	if err := h.svc.tax.UpdateCategoryCard(c.Context(), Category{
+		ID: c.Params("id"), OfferText: strings.TrimSpace(body.OfferText), CTAText: strings.TrimSpace(body.CTAText),
+		DestinationURL: strings.TrimSpace(body.DestinationURL), ShowOnHome: body.ShowOnHome,
+		HeadingFontSize: body.HeadingFontSize, OfferFontSize: body.OfferFontSize, ButtonFontSize: body.ButtonFontSize,
+		HeadingFontFamily: body.HeadingFontFamily, OfferFontFamily: body.OfferFontFamily, ButtonFontFamily: body.ButtonFontFamily,
+		HeadingColor: body.HeadingColor, OfferColor: body.OfferColor, ButtonTextColor: body.ButtonTextColor,
+		ButtonBgColor: body.ButtonBgColor, CardBgColor: body.CardBgColor, CardBorderColor: body.CardBorderColor,
+	}); err != nil {
+		return err
+	}
+	return httpx.Message(c, "Category card settings updated")
+}
+
+type createDepartmentBody struct {
+	Name string `json:"name"`
+}
+
+func (h *Handler) adminCreateDepartment(c *fiber.Ctx) error {
+	var body createDepartmentBody
+	if err := c.BodyParser(&body); err != nil || strings.TrimSpace(body.Name) == "" {
+		return httpx.BadRequest("validation_failed", "Department name is required")
+	}
+	name := strings.TrimSpace(body.Name)
+	code := Slugify(name)
+	if code == "" {
+		return httpx.BadRequest("invalid_department", "Department name must contain letters or numbers")
+	}
+	items, err := h.svc.Genders(c.Context())
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if item.Code == code || strings.EqualFold(item.Name, name) {
+			return httpx.Conflict("department_exists", "A department with this name already exists")
+		}
+	}
+	id, err := h.svc.CreateDepartment(c.Context(), name, code, len(items)+1)
+	if err != nil {
+		return err
+	}
+	return httpx.Created(c, fiber.Map{"id": id})
 }
 
 type createCategoryBody struct {

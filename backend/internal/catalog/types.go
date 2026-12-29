@@ -17,17 +17,34 @@ type Gender struct {
 
 // Category (also used for subcategories via ParentID / Level).
 type Category struct {
-	ID          string  `json:"id"`
-	ParentID    *string `json:"parent_id"`
-	GenderID    *string `json:"gender_id"`
-	Name        string  `json:"name"`
-	Slug        string  `json:"slug"`
-	Level       int     `json:"level"`
-	Description string  `json:"description"`
-	ImageKey    *string `json:"image_key"`
-	SortOrder   int     `json:"sort_order"`
-	IsActive    bool    `json:"is_active"`
-	Children    []Category `json:"children,omitempty"`
+	ID                string     `json:"id"`
+	ParentID          *string    `json:"parent_id"`
+	GenderID          *string    `json:"gender_id"`
+	Name              string     `json:"name"`
+	Slug              string     `json:"slug"`
+	Level             int        `json:"level"`
+	Description       string     `json:"description"`
+	ImageKey          *string    `json:"image_key"`
+	OfferText         string     `json:"offer_text"`
+	CTAText           string     `json:"cta_text"`
+	DestinationSlug   string     `json:"destination_slug"`
+	DestinationURL    string     `json:"destination_url"`
+	HeadingFontSize   int        `json:"heading_font_size"`
+	OfferFontSize     int        `json:"offer_font_size"`
+	ButtonFontSize    int        `json:"button_font_size"`
+	HeadingFontFamily string     `json:"heading_font_family"`
+	OfferFontFamily   string     `json:"offer_font_family"`
+	ButtonFontFamily  string     `json:"button_font_family"`
+	HeadingColor      string     `json:"heading_color"`
+	OfferColor        string     `json:"offer_color"`
+	ButtonTextColor   string     `json:"button_text_color"`
+	ButtonBgColor     string     `json:"button_bg_color"`
+	CardBgColor       string     `json:"card_bg_color"`
+	CardBorderColor   string     `json:"card_border_color"`
+	ShowOnHome        bool       `json:"show_on_home"`
+	SortOrder         int        `json:"sort_order"`
+	IsActive          bool       `json:"is_active"`
+	Children          []Category `json:"children,omitempty"`
 }
 
 // Brand of a product.
@@ -63,26 +80,26 @@ type AttributeValue struct {
 
 // Product is the canonical catalogue item.
 type Product struct {
-	ID              string     `json:"id"`
-	Title           string     `json:"title"`
-	Slug            string     `json:"slug"`
-	Description     string     `json:"description"`
-	BrandID         *string    `json:"brand_id"`
-	BrandName       string     `json:"brand_name,omitempty"`
-	GenderID        *string    `json:"gender_id"`
-	CategoryID      *string    `json:"category_id"`
-	SubcategoryID   *string    `json:"subcategory_id"`
-	Status          string     `json:"status"`
-	RejectionReason string     `json:"rejection_reason,omitempty"`
-	RatingAvg       float64    `json:"rating_avg"`
-	RatingCount     int        `json:"rating_count"`
-	HSNCode         string     `json:"hsn_code"`
-	TaxPercent      float64    `json:"tax_percent"`
-	Season          string     `json:"season"`
-	CreatedBySeller *string    `json:"created_by_seller"`
-	CreatedAt       time.Time  `json:"created_at"`
-	Images          []Image    `json:"images,omitempty"`
-	Variants        []Variant  `json:"variants,omitempty"`
+	ID              string    `json:"id"`
+	Title           string    `json:"title"`
+	Slug            string    `json:"slug"`
+	Description     string    `json:"description"`
+	BrandID         *string   `json:"brand_id"`
+	BrandName       string    `json:"brand_name,omitempty"`
+	GenderID        *string   `json:"gender_id"`
+	CategoryID      *string   `json:"category_id"`
+	SubcategoryID   *string   `json:"subcategory_id"`
+	Status          string    `json:"status"`
+	RejectionReason string    `json:"rejection_reason,omitempty"`
+	RatingAvg       float64   `json:"rating_avg"`
+	RatingCount     int       `json:"rating_count"`
+	HSNCode         string    `json:"hsn_code"`
+	TaxPercent      float64   `json:"tax_percent"`
+	Season          string    `json:"season"`
+	CreatedBySeller *string   `json:"created_by_seller"`
+	CreatedAt       time.Time `json:"created_at"`
+	Images          []Image   `json:"images,omitempty"`
+	Variants        []Variant `json:"variants,omitempty"`
 	// AvailableQty is the seller's current stock for the primary listing.
 	// Populated for seller-owned reads so the seller sees a live count.
 	AvailableQty *int `json:"available_quantity,omitempty"`

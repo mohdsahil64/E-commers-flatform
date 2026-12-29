@@ -190,7 +190,7 @@ onMounted(async () => {
 
         <div class="sm:col-span-2">
           <label class="label">Cover image</label>
-          <p class="mb-2 text-xs text-stone-500">Shown on the customer Collections page (Myntra-style tiles).</p>
+          <div class="mb-2 rounded-md border border-[#D8C18A] bg-[#FDFBF7] px-3 py-2 text-sm text-stone-700"><strong>Recommended source image: 1600 × 900 px · 16:9</strong><p class="mt-0.5 text-xs text-stone-500">This single cover is reused in several storefront layouts: featured collection (21:9 desktop / 16:10 mobile) and collection tiles (3:4). The site crops the image to fit each layout. Keep the main subject near the centre and leave safe space around it.</p></div>
           <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" @change="onFile" />
           <div v-if="form.preview" class="relative overflow-hidden rounded-xl border border-stone-200">
             <img :src="form.preview" alt="Cover preview" class="aspect-[16/9] w-full object-cover" />
@@ -212,6 +212,7 @@ onMounted(async () => {
           >
             <UploadCloud :size="28" />
             <span class="text-sm font-medium text-stone-600">{{ uploading ? 'Uploading…' : 'Upload cover image' }}</span>
+            <span class="text-center text-xs text-stone-400">Recommended source: 1600 × 900 px · 16:9 · JPG / PNG / WebP · storefront auto-crops per layout</span>
           </button>
         </div>
       </div>

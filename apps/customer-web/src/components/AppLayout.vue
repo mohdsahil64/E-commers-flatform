@@ -5,7 +5,7 @@ import {
   Search, Heart, ShoppingBag, User, Bell, ChevronDown, Camera, X,
   LogOut, Package, MapPin, RotateCcw, HelpCircle, House, LayoutGrid, CircleUser,
 } from 'lucide-vue-next'
-import type { ListingCard } from '@zolido/types'
+import type { Category, ListingCard, Gender } from '@zolido/types'
 import { pub, MEDIA_BASE } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
@@ -25,6 +25,22 @@ const router = useRouter()
 const route = useRoute()
 
 const profileOpen = ref(false)
+const taxonomy = ref<Category[]>([])
+const departments = ref<Gender[]>([])
+const headerNavigation = ref<Array<{id:string;label:string;type:string;target:string;visible:boolean;sort_order:number}>>([])
+const footerContent = ref<any>(null)
+const defaultFooterContent = {
+  tagline: 'A premium multi-vendor fashion & lifestyle marketplace.',
+  groups: [
+    {id:'support',title:'Customer Support',links:[{label:'Help Centre',url:'/support'},{label:'Track Order',url:'/orders'},{label:'Returns & Exchanges',url:'/returns'},{label:'Shipping Info',url:'/shipping'}]},
+    {id:'company',title:'Company',links:[{label:'About Us',url:'/about'},{label:'Contact',url:'/contact'},{label:'Privacy Policy',url:'/privacy'},{label:'Terms & Conditions',url:'/terms'},{label:'Cancellation & Refund',url:'/refund'}]},
+    {id:'shop',title:'Shop',links:[{label:'Men',url:'/men'},{label:'Women',url:'/women'},{label:'New Arrivals',url:'/collections/new-arrivals'},{label:'Collections',url:'/collections'},{label:'Boys',url:'/boys'},{label:'Girls',url:'/girls'},{label:'ZOLIDO Seller Register',url:'/seller/register'}]},
+  ],
+  bottom_links:[{label:'Privacy Policy',url:'/privacy'},{label:'Terms & Conditions',url:'/terms'},{label:'Cancellation & Refund',url:'/refund'},{label:'Shipping',url:'/shipping'},{label:'Cookie Policy',url:'/cookies'}],
+}
+
+const activeMegaMenu = ref('')
+let megaMenuCloseTimer: ReturnType<typeof setTimeout> | undefined
 const headerQuery = ref('')
 const headerSuggestions = ref<ListingCard[]>([])
 const searchMode = ref(false)
@@ -154,24 +170,81 @@ const DELIVER_BAR_ROUTES = new Set([
 ])
 const showDeliverBar = computed(() => DELIVER_BAR_ROUTES.has(String(route.name || '')))
 
-onMounted(() => { if (store.isAuthenticated) { cart.refresh(); wishlist.refresh() } })
+onMounted(async () => {
+  if (store.isAuthenticated) { cart.refresh(); wishlist.refresh() }
+  // Keep each storefront data source independent: a category or footer API
+  // failure must never clear a successfully loaded header navigation.
+  const [categories, genders, nav, content] = await Promise.all([
+    pub.categories().catch(() => []),
+    pub.genders().catch(() => []),
+    pub.headerNavigation().catch(() => ({ items: [] })),
+    pub.storefrontContent().catch(() => null),
+  ])
+  taxonomy.value = categories
+  departments.value = genders
+  headerNavigation.value = nav.items || []
+  footerContent.value = content?.footer || defaultFooterContent
+})
 watch(() => store.isAuthenticated, (v) => { if (v) { cart.refresh(); wishlist.refresh() } })
 
-const navItems = [
-  { label: 'Home', to: '/' },
-  { label: 'Men', to: '/men' },
-  { label: 'Women', to: '/women' },
-  { label: 'Boys', to: '/boys' },
-  { label: 'Girls', to: '/girls' },
-  { label: 'New Arrivals', to: '/collections/new-arrivals' },
-  { label: 'Collections', to: '/collections' },
-]
+const navItems = computed<Array<{ id:string; label: string; to: string; gender?: string }>>(() => {
+  const configured = headerNavigation.value.filter(item => item.visible).sort((a,b) => a.sort_order-b.sort_order)
+  if (!configured.length) return [
+    { id:'home', label:'Home', to:'/' },
+    ...departments.value.map(department => ({ id:`department:${department.code}`, label:department.name, to:['men','women','boys','girls'].includes(department.code) ? `/${department.code}` : `/department/${department.code}`, gender:department.code })),
+    { id:'new-arrivals', label:'New Arrivals', to:'/collections/new-arrivals' },
+    { id:'collections', label:'Collections', to:'/collections' },
+  ]
+  const configuredItems = configured.flatMap(item => {
+    if (item.type==='home') return [{id:item.id,label:item.label,to:'/'}]
+    if (item.type==='department') {
+      const d=departments.value.find(x=>x.code===item.target)
+      const code = item.target
+      return [{id:item.id,label:item.label?.trim() || d?.name || code,to:['men','women','boys','girls'].includes(code) ? `/${code}` : `/department/${code}`,gender:code}]
+    }
+    if (item.type==='collection') return [{id:item.id,label:item.label,to:`/collections/${item.target}`}]
+    return [{id:item.id,label:item.label,to:item.target || '/collections'}]
+  })
+  const configuredDepartments = new Set(configured.filter(x=>x.type==='department').map(x=>x.target))
+  const newlyAddedDepartments = departments.value
+    .filter(d=>d.is_active!==false && !configuredDepartments.has(d.code))
+    .map((d,i)=>({id:`department:${d.code}`,label:d.name,to:['men','women','boys','girls'].includes(d.code) ? `/${d.code}` : `/department/${d.code}`,gender:d.code,sort_order:configured.length+i}))
+  return [...configuredItems,...newlyAddedDepartments]
+})
+const megaMenuGroups = computed(() => {
+  if (!activeMegaMenu.value) return []
+  const department = departments.value.find(item => item.code === activeMegaMenu.value)
+  if (!department) return []
+  return taxonomy.value
+    .filter(category => !category.parent_id && category.is_active !== false &&
+      (category.gender_id === department.id || category.slug.startsWith(`${activeMegaMenu.value}-`)))
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+})
+function openMegaMenu(gender?: string) {
+  clearTimeout(megaMenuCloseTimer)
+  activeMegaMenu.value = gender || ''
+}
+function closeMegaMenu() {
+  clearTimeout(megaMenuCloseTimer)
+  activeMegaMenu.value = ''
+}
+function scheduleCloseMegaMenu() {
+  clearTimeout(megaMenuCloseTimer)
+  megaMenuCloseTimer = setTimeout(() => { activeMegaMenu.value = '' }, 180)
+}
+function cancelCloseMegaMenu() {
+  clearTimeout(megaMenuCloseTimer)
+}
+function categoryMenuTo(category: Category) {
+  return `/category/${category.slug}`
+}
 
 function closeProfile() { profileOpen.value = false }
 
 // Close dropdowns on route change
 watch(() => route.path, () => {
   profileOpen.value = false
+  activeMegaMenu.value = ''
   closeSearchMode()
 })
 
@@ -200,14 +273,16 @@ async function logout() {
     <!-- ── HEADER ─────────────────────────────────────────────── -->
     <header
       ref="siteHeader"
-      class="sticky top-0 z-50 border-b border-stone-200 bg-white/98 pt-[env(safe-area-inset-top)] backdrop-blur-sm"
+      class="sticky top-0 z-50 border-b border-[#c9aa70] bg-[#fffdf8] pt-[env(safe-area-inset-top)]"
     >
 
       <!-- Top row: logo left · search + icons right -->
-      <div class="mx-auto flex w-full min-w-0 max-w-7xl items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8">
+      <div class="w-full border-b border-[#b99555] bg-gradient-to-r from-[#3b0d1e] via-[#4b1428] to-[#5b1b33] text-white">
+      <div class="mx-auto flex w-full min-w-0 max-w-7xl items-center gap-3 px-3 py-2 sm:gap-4 sm:px-6 sm:py-2.5 lg:px-8">
 
         <BrandLogo size="sm" class="min-w-0 shrink-0 md:hidden [&_img]:max-w-[5.75rem] [&_img]:h-8" />
         <BrandLogo size="md" class="hidden md:inline-flex" />
+
 
         <!-- Search stretches from logo to the right icons -->
         <div
@@ -217,7 +292,7 @@ async function logout() {
           <form class="relative header-search-form" role="search" @submit.prevent="submitHeaderSearch">
             <Search
               :size="14"
-              class="pointer-events-none absolute left-2 top-1/2 z-[1] -translate-y-1/2 text-stone-400"
+              class="pointer-events-none absolute left-2 top-1/2 z-[1] -translate-y-1/2 text-[#8a6b3f]"
               aria-hidden="true"
             />
             <input
@@ -228,7 +303,7 @@ async function logout() {
               enterkeyhint="search"
               autocomplete="off"
               placeholder="Search products…"
-              class="header-search-input h-8 w-full min-w-0 rounded-full border border-stone-200 bg-stone-50 py-1 pl-7 pr-8 font-sans text-xs font-normal leading-none text-ink placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:text-stone-400 outline-none ring-0 transition-colors focus:border-stone-200 focus:bg-stone-50 focus:outline-none focus:ring-0 sm:h-9 sm:rounded-lg sm:pl-8 sm:pr-9 sm:text-[13px] sm:placeholder:text-[13px]"
+              class="header-search-input h-8 w-full min-w-0 rounded-full border border-[#d8c5a0] bg-[#fffdf8] py-1 pl-7 pr-16 font-sans text-xs font-normal leading-none text-[#3b0d1e] placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:text-stone-400 outline-none ring-0 transition-colors focus:border-[#b99555] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#b99555]/30 sm:h-9 sm:rounded-lg sm:pl-8 sm:pr-9 sm:text-[13px] sm:placeholder:text-[13px]"
               aria-label="Search products"
               aria-autocomplete="list"
               :aria-expanded="searchMode"
@@ -237,20 +312,19 @@ async function logout() {
             <button
               v-if="headerQuery.length"
               type="button"
-              class="absolute right-0.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-ink"
+              class="absolute right-8 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-ink"
               aria-label="Clear search"
               @click.stop="clearHeaderQuery"
             >
               <X :size="15" aria-hidden="true" />
             </button>
             <button
-              v-else
-              type="button"
-              class="absolute right-0.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-stone-400"
-              aria-label="Search by image (coming soon)"
-              tabindex="-1"
+              type="submit"
+              class="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-[#4b1428] text-[#fff8ec] transition-colors hover:bg-[#63213a] sm:right-1.5 sm:h-7 sm:w-7"
+              aria-label="Search"
+              title="Search"
             >
-              <Camera :size="15" aria-hidden="true" />
+              <Search :size="14" aria-hidden="true" />
             </button>
           </form>
         </div>
@@ -261,7 +335,7 @@ async function logout() {
           <!-- Bell — always on the right -->
           <RouterLink
             :to="store.isAuthenticated ? '/notifications' : '/login'"
-            class="relative flex h-9 w-9 items-center justify-center rounded-md text-stone-600 hover:bg-stone-50 hover:text-ink"
+            class="relative flex h-9 w-9 items-center justify-center rounded-md text-[#fff8ec] hover:bg-white/10 hover:text-white"
             aria-label="Notifications"
           >
             <Bell :size="20" />
@@ -270,7 +344,7 @@ async function logout() {
           <!-- Wishlist (desktop/tablet — mobile uses bottom nav) -->
           <RouterLink
             to="/wishlist"
-            class="relative hidden min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 text-stone-600 hover:bg-stone-50 hover:text-ink md:flex lg:flex-row lg:gap-1.5 lg:px-2"
+            class="relative hidden min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 text-[#fff8ec] hover:bg-white/10 hover:text-white md:flex lg:flex-row lg:gap-1.5 lg:px-2"
             aria-label="Wishlist"
           >
             <Heart :size="18" class="shrink-0" />
@@ -285,7 +359,7 @@ async function logout() {
           <!-- Cart (opens slide-in drawer) -->
           <button
             type="button"
-            class="relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 text-stone-600 hover:bg-stone-50 hover:text-ink lg:flex-row lg:gap-1.5 lg:px-2"
+            class="relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 text-[#fff8ec] hover:bg-white/10 hover:text-white lg:flex-row lg:gap-1.5 lg:px-2"
             aria-label="Bag"
             @click="ui.openCart()"
           >
@@ -303,7 +377,7 @@ async function logout() {
             <div class="relative hidden md:block" data-profile-dropdown>
               <button
                 type="button"
-                class="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-stone-600 hover:bg-stone-50 hover:text-ink lg:gap-1.5 lg:px-2"
+                class="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-[#fff8ec] hover:bg-white/10 hover:text-white lg:gap-1.5 lg:px-2"
                 aria-label="Account"
                 @click.stop="profileOpen = !profileOpen"
               >
@@ -355,31 +429,89 @@ async function logout() {
           <RouterLink
             v-else
             to="/login"
-            class="btn-primary btn-sm hidden md:inline-flex"
+            class="hidden rounded-md border border-[#d8c5a0] bg-[#fffdf8] px-3 py-1.5 text-xs font-semibold text-[#4b1428] shadow-sm transition-colors hover:bg-[#f8f1e7] md:inline-flex"
           >
             Sign in
           </RouterLink>
         </div>
+
+        <div v-if="showDeliverBar" class="hidden shrink-0 lg:inline-flex">
+          <DeliveryAddressBar />
+        </div>
+      </div>
       </div>
 
-      <!-- Deliver-to bar — sits flush under header (home only), no extra page gap -->
-      <DeliveryAddressBar v-if="showDeliverBar" />
-
-      <!-- Desktop / tablet category nav — scrolls instead of overflowing -->
-      <nav class="hidden border-t border-stone-100 md:block" aria-label="Category navigation">
-        <div class="mx-auto flex max-w-7xl items-center gap-4 overflow-x-auto px-4 scrollbar-hide sm:gap-6 sm:px-6 lg:px-8">
+      <!-- Desktop department navigation row. -->
+      <nav
+        class="relative hidden w-full border-b border-[#e6d7bd] bg-[#fffdf8] md:block"
+        aria-label="Category navigation"
+        @mouseleave="scheduleCloseMegaMenu"
+        @keydown.esc="closeMegaMenu"
+      >
+        <div class="mx-auto flex max-w-7xl items-center justify-center gap-2 overflow-x-auto px-4 py-2 scrollbar-hide sm:gap-3 sm:px-6 lg:px-8">
           <RouterLink
             v-for="item in navItems"
-            :key="item.to"
+            :key="item.id"
             :to="item.to"
-            class="shrink-0 border-b-2 border-transparent py-2.5 text-sm text-stone-600 transition-colors hover:text-accent"
-            :active-class="item.to === '/' ? '' : 'border-accent text-accent font-medium'"
-            :exact-active-class="item.to === '/' ? 'border-accent text-accent font-medium' : ''"
+            class="shrink-0 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b99555] focus-visible:ring-offset-2"
+            :class="[
+              item.gender
+                ? 'rounded-full border border-[#c9aa70] bg-[#fffdf8] px-4 py-1.5 text-xs font-semibold text-[#4b1428] shadow-sm hover:border-[#9c7845] hover:bg-[#f8f1e7]'
+                : 'rounded-full px-3 py-1.5 text-xs font-semibold text-[#4b1428] hover:bg-[#f4ecdf]',
+              activeMegaMenu === item.gender && item.gender
+                ? 'border-[#9c7845] bg-[#4b1428] text-white shadow-sm'
+                : '',
+            ]"
+            :active-class="item.gender ? 'border-[#9c7845] bg-[#4b1428] text-white shadow-sm' : 'bg-white/15 text-white'"
+            :style="activeMegaMenu === item.gender && item.gender ? { backgroundColor: '#4b1428', borderColor: '#9c7845', color: '#ffffff' } : { color: '#4b1428' }"
+            :exact-active-class="item.to === '/' ? 'text-[#7a2945] underline decoration-[#b99555] decoration-2 underline-offset-4' : ''"
+            @mouseenter="openMegaMenu(item.gender)"
+            @focus="openMegaMenu(item.gender)"
+            @click="closeMegaMenu"
           >
             {{ item.label }}
           </RouterLink>
         </div>
+        <div
+          v-if="activeMegaMenu && megaMenuGroups.length"
+          class="absolute left-0 right-0 top-full z-[60] border-t border-[#d8c5a0] bg-[#fffdf8] text-[#4b1428] shadow-[0_16px_32px_-18px_rgba(45,20,28,0.28)]"
+          @mouseenter="cancelCloseMegaMenu"
+          @mouseleave="scheduleCloseMegaMenu"
+        >
+          <div class="mx-auto grid max-h-[min(58vh,28rem)] max-w-6xl grid-cols-2 gap-x-6 gap-y-4 overflow-y-auto px-5 py-5 sm:px-7 lg:grid-cols-4 lg:gap-x-8 lg:px-8">
+            <section v-for="group in megaMenuGroups" :key="group.id" class="min-w-0">
+              <RouterLink
+                :to="categoryMenuTo(group)"
+                class="mb-2 block text-xs font-bold uppercase tracking-wide text-[#7a2945] hover:text-[#4b1428] hover:underline"
+                @click="closeMegaMenu"
+              >
+                {{ group.name }}
+              </RouterLink>
+              <ul v-if="group.children?.length" class="space-y-1.5">
+                <li v-for="child in group.children" :key="child.id">
+                  <RouterLink
+                    :to="categoryMenuTo(child)"
+                    class="block text-sm text-stone-600 transition-colors hover:text-[#7a2945]"
+                    @click="closeMegaMenu"
+                  >
+                    {{ child.name }}
+                  </RouterLink>
+                </li>
+              </ul>
+              <RouterLink
+                v-else
+                :to="categoryMenuTo(group)"
+                class="text-xs text-stone-500 hover:text-ink"
+                @click="closeMegaMenu"
+              >
+                Shop all {{ group.name }}
+              </RouterLink>
+            </section>
+          </div>
+        </div>
       </nav>
+
+
     </header>
 
     <!-- Full-page suggestion layer — covers home/content under the header -->
@@ -553,7 +685,7 @@ async function logout() {
       </div>
     </nav>
 
-    <!-- ── FOOTER (hidden on mobile; links reused elsewhere later) ─ -->
+    <!-- ── RESPONSIVE FOOTER ─────────────────────────────────── -->
     <footer class="hidden border-t border-stone-200 bg-stone-50 md:block">
       <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div class="grid grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4">
@@ -562,7 +694,7 @@ async function logout() {
           <div class="col-span-2 lg:col-span-1">
             <BrandLogo size="md" :to="null" />
             <p class="mt-3 text-sm leading-relaxed text-stone-500">
-              A premium multi-vendor fashion &amp; lifestyle marketplace.
+              {{ footerContent?.tagline || 'A premium multi-vendor fashion & lifestyle marketplace.' }}
             </p>
             <div class="mt-4 space-y-1 text-xs text-stone-500">
               <p>{{ BUSINESS.legalName }}</p>
@@ -575,40 +707,13 @@ async function logout() {
             </div>
           </div>
 
-          <!-- Customer support -->
-          <div>
-            <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Customer Support</p>
+          <div v-for="group in (footerContent?.groups || [])" :key="group.id">
+            <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-400">{{ group.title }}</p>
             <ul class="space-y-2">
-              <li><RouterLink to="/support" class="text-sm text-stone-600 hover:text-ink">Help Centre</RouterLink></li>
-              <li><RouterLink to="/orders" class="text-sm text-stone-600 hover:text-ink">Track Order</RouterLink></li>
-              <li><RouterLink to="/returns" class="text-sm text-stone-600 hover:text-ink">Returns &amp; Exchanges</RouterLink></li>
-              <li><RouterLink to="/shipping" class="text-sm text-stone-600 hover:text-ink">Shipping Info</RouterLink></li>
-            </ul>
-          </div>
-
-          <!-- Company -->
-          <div>
-            <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Company</p>
-            <ul class="space-y-2">
-              <li><RouterLink to="/about" class="text-sm text-stone-600 hover:text-ink">About Us</RouterLink></li>
-              <li><RouterLink to="/contact" class="text-sm text-stone-600 hover:text-ink">Contact</RouterLink></li>
-              <li><RouterLink to="/privacy" class="text-sm text-stone-600 hover:text-ink">Privacy Policy</RouterLink></li>
-              <li><RouterLink to="/terms" class="text-sm text-stone-600 hover:text-ink">Terms &amp; Conditions</RouterLink></li>
-              <li><RouterLink to="/refund" class="text-sm text-stone-600 hover:text-ink">Cancellation &amp; Refund</RouterLink></li>
-            </ul>
-          </div>
-
-          <!-- Shop -->
-          <div>
-            <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Shop</p>
-            <ul class="space-y-2">
-              <li><RouterLink to="/men" class="text-sm text-stone-600 hover:text-ink">Men</RouterLink></li>
-              <li><RouterLink to="/women" class="text-sm text-stone-600 hover:text-ink">Women</RouterLink></li>
-              <li><RouterLink to="/collections/new-arrivals" class="text-sm text-stone-600 hover:text-ink">New Arrivals</RouterLink></li>
-              <li><RouterLink to="/collections" class="text-sm text-stone-600 hover:text-ink">Collections</RouterLink></li>
-              <li><RouterLink to="/boys" class="text-sm text-stone-600 hover:text-ink">Boys</RouterLink></li>
-              <li><RouterLink to="/girls" class="text-sm text-stone-600 hover:text-ink">Girls</RouterLink></li>
-              <li><a href="/seller/register" class="text-sm text-stone-600 hover:text-ink">ZOLIDO Seller Register</a></li>
+              <li v-for="link in group.links || []" :key="link.label + link.url">
+                <a v-if="link.url?.startsWith('http') || link.url?.startsWith('/seller/register')" :href="link.url" class="text-sm text-stone-600 hover:text-ink">{{ link.label }}</a>
+                <RouterLink v-else :to="link.url || '/'" class="text-sm text-stone-600 hover:text-ink">{{ link.label }}</RouterLink>
+              </li>
             </ul>
           </div>
         </div>
@@ -616,11 +721,10 @@ async function logout() {
         <div class="mt-8 flex flex-col items-start justify-between gap-4 border-t border-stone-200 pt-6 sm:flex-row sm:items-center">
           <p class="text-xs text-stone-400">© {{ new Date().getFullYear() }} {{ BRAND }}. All rights reserved.</p>
           <div class="flex flex-wrap gap-x-4 gap-y-2">
-            <RouterLink to="/privacy" class="text-xs text-stone-500 hover:text-ink">Privacy Policy</RouterLink>
-            <RouterLink to="/terms" class="text-xs text-stone-500 hover:text-ink">Terms &amp; Conditions</RouterLink>
-            <RouterLink to="/refund" class="text-xs text-stone-500 hover:text-ink">Cancellation &amp; Refund</RouterLink>
-            <RouterLink to="/shipping" class="text-xs text-stone-500 hover:text-ink">Shipping</RouterLink>
-            <RouterLink to="/cookies" class="text-xs text-stone-500 hover:text-ink">Cookie Policy</RouterLink>
+            <template v-for="link in (footerContent?.bottom_links || [])" :key="link.label + link.url">
+              <a v-if="link.url?.startsWith('http')" :href="link.url" class="text-xs text-stone-500 hover:text-ink">{{ link.label }}</a>
+              <RouterLink v-else :to="link.url || '/'" class="text-xs text-stone-500 hover:text-ink">{{ link.label }}</RouterLink>
+            </template>
           </div>
         </div>
       </div>

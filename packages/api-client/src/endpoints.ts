@@ -58,6 +58,8 @@ export const authApi = (c: ApiClient) => ({
 // ---------------------------------------------------------------------
 export const publicApi = (c: ApiClient) => ({
   genders: () => c.get<Gender[]>('/public/genders'),
+  headerNavigation: () => c.get<{ items: Array<{ id:string; label:string; type:string; target:string; visible:boolean; sort_order:number }> }>('/public/header-navigation'),
+  storefrontContent: () => c.get<any>('/public/storefront-content'),
   categories: () => c.get<Category[]>('/public/categories'),
   brands: () => c.get<Brand[]>('/public/brands'),
   attributes: () => c.get<Attribute[]>('/public/attributes'),
@@ -308,9 +310,17 @@ export const adminApi = (c: ApiClient) => ({
   product: (id: string) => c.get<Product>(`/admin/products/${id}`),
   approveProduct: (id: string) => c.post<void>(`/admin/products/${id}/approve`),
   rejectProduct: (id: string, reason: string) => c.post<void>(`/admin/products/${id}/reject`, { reason }),
+  departments: () => c.get<Gender[]>('/public/genders'),
+  headerNavigation: () => c.get<{ items: Array<{ id:string; label:string; type:string; target:string; visible:boolean; sort_order:number }> }>('/admin/settings/header-navigation'),
+  updateHeaderNavigation: (items: Array<{ id:string; label:string; type:string; target:string; visible:boolean; sort_order:number }>) => c.put<{ items: typeof items }>('/admin/settings/header-navigation', { items }),
+  storefrontContent: () => c.get<any>('/admin/settings/storefront-content'),
+  updateStorefrontContent: (home: Record<string, unknown>, footer: Record<string, unknown>) => c.put('/admin/settings/storefront-content', { home, footer }),
+  createDepartment: (body: { name: string }) => c.post<{ id: string }>('/admin/departments', body),
   categories: () => c.get<Category[]>('/admin/categories'),
   createCategory: (body: Record<string, unknown>) => c.post<{ id: string }>('/admin/categories', body),
   setCategoryVisibility: (id: string, is_active: boolean) => c.patch<void>('/admin/categories/' + id + '/visibility', { is_active }),
+  updateCategory: (id: string, body: Record<string, unknown>) => c.put<void>('/admin/categories/' + id, body),
+  updateCategoryCard: (id: string, body: Record<string, unknown>) => c.patch<void>('/admin/categories/' + id + '/card', body),
 
   orders: (params?: Record<string, unknown>) => c.getWithMeta<Order[]>('/admin/orders', params),
   order: (id: string) => c.get<Order>(`/admin/orders/${id}`),
