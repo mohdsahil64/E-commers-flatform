@@ -31,6 +31,10 @@ const routes: RouteRecordRaw[] = [
   { path: '/promotions', name: 'promotions', component: () => import('@/views/PlaceholderView.vue'), props: { title: 'Promotions' }, meta: { requiresAuth: true } },
   { path: '/collections', name: 'collections', component: () => import('@/views/CollectionsView.vue'), meta: { requiresAuth: true } },
   { path: '/banners', name: 'banners', component: () => import('@/views/BannersView.vue'), meta: { requiresAuth: true } },
+  { path: '/website/header', name: 'header-management', component: () => import('@/views/HeaderManagementView.vue'), meta: { requiresAuth: true } },
+  { path: '/website/content', name: 'storefront-content', component: () => import('@/views/StorefrontContentView.vue'), meta: { requiresAuth: true } },
+  { path: '/website/footer', name: 'footer-management', component: () => import('@/views/FooterManagementView.vue'), meta: { requiresAuth: true } },
+  { path: '/header-bar', redirect: '/website/header' },
   { path: '/team', name: 'team', component: () => import('@/views/TeamView.vue'), meta: { requiresAuth: true } },
   { path: '/packaging', name: 'packaging', component: () => import('@/views/PackagingView.vue'), meta: { requiresAuth: true } },
   { path: '/reports', name: 'reports', component: () => import('@/views/ReportsView.vue'), meta: { requiresAuth: true } },
@@ -38,6 +42,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/users', redirect: '/roles' },
   { path: '/roles', name: 'roles', component: () => import('@/views/RolesView.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresAuth: true } },
+
   { path: '/audit-logs', name: 'audit-logs', component: () => import('@/views/AuditLogsView.vue'), meta: { requiresAuth: true } },
   { path: '/no-access', name: 'no-access', component: () => import('@/views/NoAccessView.vue'), meta: { requiresAuth: true } },
 

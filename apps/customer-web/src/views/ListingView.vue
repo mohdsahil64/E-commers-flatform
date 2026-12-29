@@ -45,115 +45,35 @@ function iconForSlug(slug: string, name = ''): Component {
   return Sparkles
 }
 
-/** Gender-specific + shared type categories (all possible filters). */
-const FALLBACK_SUBCATS: Record<string, SubCat[]> = {
-  men: [
-    { label: 'T-Shirts', slug: 'men-tshirts', icon: Shirt },
-    { label: 'Shirts', slug: 'men-shirts', icon: Shirt },
-    { label: 'Jeans', slug: 'men-jeans', icon: Layers },
-    { label: 'Trousers', slug: 'men-trousers', icon: Layers },
-    { label: 'Topwear', slug: 'men-topwear', icon: Sparkles },
-    { label: 'Bottomwear', slug: 'men-bottomwear', icon: LayoutGrid },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-  women: [
-    { label: 'Kurtas', slug: 'women-kurtas', icon: UserRound },
-    { label: 'Sarees', slug: 'women-sarees', icon: Sparkles },
-    { label: 'Dresses', slug: 'women-dresses', icon: UserRound },
-    { label: 'Tops', slug: 'women-tops', icon: Shirt },
-    { label: 'Ethnic', slug: 'women-ethnic', icon: Sparkles },
-    { label: 'Western', slug: 'women-western', icon: UserRound },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Bottomwear', slug: 'bottomwear', icon: Layers },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-  boys: [
-    { label: 'T-Shirts', slug: 'boys-tshirts', icon: Baby },
-    { label: 'Clothing', slug: 'boys-clothing', icon: Shirt },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Bottomwear', slug: 'bottomwear', icon: Layers },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-  girls: [
-    { label: 'Dresses', slug: 'girls-dresses', icon: Sparkles },
-    { label: 'Clothing', slug: 'girls-clothing', icon: UserRound },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Bottomwear', slug: 'bottomwear', icon: Layers },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-}
-
-const TYPE_FILTERS: SubCat[] = [
-  { slug: 'upperwear', label: 'Upperwear', icon: Shirt },
-  { slug: 'bottomwear', label: 'Bottomwear', icon: Layers },
-  { slug: 'innerwear', label: 'Innerwear', icon: Sparkles },
-  { slug: 'underwear', label: 'Underwear', icon: LayoutGrid },
-  { slug: 'shoes', label: 'Shoes', icon: Footprints },
-]
-
 const genderSubcats = ref<SubCat[]>([])
+const taxonomyCategories = ref<Category[]>([])
+const isSpecificCategory = computed(() => route.name === 'category' || !!route.query.category)
 
-function mergeCats(...lists: SubCat[][]): SubCat[] {
-  const out: SubCat[] = []
-  for (const list of lists) {
-    for (const c of list) {
-      if (!out.some(x => x.slug === c.slug)) out.push(c)
-    }
-  }
-  return out
-}
-
-function flattenGenderCats(nodes: Category[], gender: string, out: SubCat[] = []): SubCat[] {
-  const prefix = `${gender}-`
-  for (const n of nodes) {
-    if (n.children?.length) flattenGenderCats(n.children, gender, out)
-    if (n.slug.startsWith(prefix) && n.is_active !== false) {
-      if (!out.some(x => x.slug === n.slug)) {
-        out.push({ label: n.name, slug: n.slug, icon: iconForSlug(n.slug, n.name) })
-      }
-    }
-  }
-  return out
-}
-
-function flattenNeutralTypes(nodes: Category[], out: SubCat[] = []): SubCat[] {
-  const neutrals = new Set(TYPE_FILTERS.map(t => t.slug))
-  for (const n of nodes) {
-    if (n.children?.length) flattenNeutralTypes(n.children, out)
-    if (neutrals.has(n.slug) && n.is_active !== false && !out.some(x => x.slug === n.slug)) {
-      out.push({ label: n.name, slug: n.slug, icon: iconForSlug(n.slug, n.name) })
-    }
-  }
-  return out
+/** Listing shortcuts come only from active top-level taxonomy records.
+ * Product types/variants remain inside their parent category and are not
+ * promoted into separate main-category chips.
+ */
+function rootCategoryFilters(nodes: Category[], departmentId?: string): SubCat[] {
+  return nodes
+    .filter(n => !n.parent_id && n.is_active !== false && (!departmentId || n.gender_id === departmentId))
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+    .map(n => ({ label: n.name, slug: n.slug, icon: iconForSlug(n.slug, n.name) }))
 }
 
 async function loadGenderSubcats() {
-  if (!props.gender) { genderSubcats.value = []; return }
-  const fallback = FALLBACK_SUBCATS[props.gender] || []
   try {
-    const tree = await pub.categories()
-    const fromApi = flattenGenderCats(tree || [], props.gender)
-    const neutrals = flattenNeutralTypes(tree || [])
-    genderSubcats.value = mergeCats(fromApi, neutrals, fallback)
+    const [tree, departments] = await Promise.all([pub.categories(), pub.genders()])
+    taxonomyCategories.value = tree || []
+    const department = departments.find(item => item.code === props.gender)
+    genderSubcats.value = rootCategoryFilters(taxonomyCategories.value, department?.id)
   } catch {
-    genderSubcats.value = fallback
+    // Do not resurrect stale hard-coded category names when the taxonomy API
+    // is unavailable. The listing remains usable without shortcut chips.
+    genderSubcats.value = []
   }
 }
 
-/** Icon row: All + every possible category for this page. */
-const topIcons = computed(() => {
-  if (props.gender) return genderSubcats.value
-  return TYPE_FILTERS
-})
+const topIcons = computed(() => genderSubcats.value)
 
 function selectSubcat(slug: string) {
   // '' = All
@@ -184,7 +104,10 @@ const SEASON_OPTIONS = [
 const pageTitle = computed(() => {
   if (props.gender) return props.gender.charAt(0).toUpperCase() + props.gender.slice(1)
   if (route.name === 'search')     return route.query.q ? `“${route.query.q}”` : 'Search'
-  if (route.name === 'category')   return String(route.params.slug || '')
+  if (route.name === 'category') {
+    const slug = String(route.params.slug || '')
+    return taxonomyCategories.value.find(category => category.slug === slug)?.name || humanizeSlug(slug)
+  }
   if (route.name === 'collection') return String(route.params.slug || '')
   return 'All Products'
 })
@@ -192,7 +115,7 @@ const pageTitle = computed(() => {
 const activeFilterCount = computed(() => {
   let n = 0
   if (sortVal.value && sortVal.value !== 'relevance') n++
-  if (typeVal.value && route.name !== 'category') n++
+  if (typeVal.value && !isSpecificCategory.value) n++
   if (brandVal.value) n++
   if (seasonVal.value) n++
   if (minPrice.value || maxPrice.value) n++
@@ -326,7 +249,7 @@ function resetFilters() {
 
 function goBack() {
   if (props.gender) {
-    router.push(`/${props.gender}`)
+    router.push(['men', 'women', 'boys', 'girls'].includes(props.gender) ? `/${props.gender}` : `/department/${props.gender}`)
     return
   }
   router.push('/')
@@ -390,8 +313,10 @@ const skeletonCards = Array.from({ length: 12 })
       </button>
     </header>
 
-    <!-- Compact Lucide category chips — All + every possible type -->
-    <section v-if="topIcons.length" class="mb-6 sm:mb-8" aria-label="Categories">
+    <!-- Gender landing pages may show their main sections. A selected
+         category page must go straight to its products, without unrelated
+         store-wide category chips. -->
+    <section v-if="!isSpecificCategory && topIcons.length" class="mb-6 sm:mb-8" aria-label="Categories">
       <div class="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
         <button
           type="button"
@@ -496,7 +421,7 @@ const skeletonCards = Array.from({ length: 12 })
             </select>
           </div>
 
-          <div v-if="route.name !== 'category' && topIcons.length">
+          <div v-if="!isSpecificCategory && topIcons.length">
             <p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-stone-400">Category</p>
             <div class="flex flex-wrap gap-1.5">
               <button

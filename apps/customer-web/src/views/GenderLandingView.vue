@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router'
 import {
   ArrowUpRight, LayoutGrid, Shirt, Footprints, Layers, Sparkles, Baby, UserRound,
 } from 'lucide-vue-next'
-import type { Category, ListingCard } from '@zolido/types'
+import type { Category } from '@zolido/types'
 import { pub, MEDIA_BASE } from '@/api'
 import { resolveMediaUrl, BRAND } from '@zolido/shared'
 import { useSeo } from '@/composables/useSeo'
@@ -28,6 +28,7 @@ type Tile = {
 
 const loading = ref(true)
 const tiles = ref<Tile[]>([])
+const departmentLabel = ref('')
 
 const HERO: Record<string, { title: string; sub: string; icon: string }> = {
   men: {
@@ -52,63 +53,15 @@ const HERO: Record<string, { title: string; sub: string; icon: string }> = {
   },
 }
 
-const FALLBACK: Record<string, Tile[]> = {
-  men: [
-    { label: 'T-Shirts', slug: 'men-tshirts', icon: Shirt },
-    { label: 'Shirts', slug: 'men-shirts', icon: Shirt },
-    { label: 'Jeans', slug: 'men-jeans', icon: Layers },
-    { label: 'Trousers', slug: 'men-trousers', icon: Layers },
-    { label: 'Topwear', slug: 'men-topwear', icon: Sparkles },
-    { label: 'Bottomwear', slug: 'men-bottomwear', icon: LayoutGrid },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-  women: [
-    { label: 'Kurtas', slug: 'women-kurtas', icon: UserRound },
-    { label: 'Sarees', slug: 'women-sarees', icon: Sparkles },
-    { label: 'Dresses', slug: 'women-dresses', icon: UserRound },
-    { label: 'Tops', slug: 'women-tops', icon: Shirt },
-    { label: 'Ethnic', slug: 'women-ethnic', icon: Sparkles },
-    { label: 'Western', slug: 'women-western', icon: UserRound },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Bottomwear', slug: 'bottomwear', icon: Layers },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-  boys: [
-    { label: 'T-Shirts', slug: 'boys-tshirts', icon: Baby },
-    { label: 'Clothing', slug: 'boys-clothing', icon: Shirt },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Bottomwear', slug: 'bottomwear', icon: Layers },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-  girls: [
-    { label: 'Dresses', slug: 'girls-dresses', icon: Sparkles },
-    { label: 'Clothing', slug: 'girls-clothing', icon: UserRound },
-    { label: 'Upperwear', slug: 'upperwear', icon: Shirt },
-    { label: 'Bottomwear', slug: 'bottomwear', icon: Layers },
-    { label: 'Innerwear', slug: 'innerwear', icon: Sparkles },
-    { label: 'Underwear', slug: 'underwear', icon: LayoutGrid },
-    { label: 'Shoes', slug: 'shoes', icon: Footprints },
-  ],
-}
-
-const NEUTRAL_SLUGS = new Set(['upperwear', 'bottomwear', 'innerwear', 'underwear', 'shoes'])
-
 const meta = computed(() => HERO[props.gender] || {
-  title: props.gender,
+  title: departmentLabel.value || props.gender,
   sub: 'Shop the latest drops and everyday essentials.',
   icon: iconMen,
 })
 
 const featured = computed(() => tiles.value[0] || null)
 const rest = computed(() => tiles.value.slice(1))
-const shopAllTo = computed(() => `/${props.gender}/shop`)
+const shopAllTo = computed(() => ['men','women','boys','girls'].includes(props.gender) ? `/${props.gender}/shop` : `/department/${props.gender}/shop`)
 
 function iconForSlug(slug: string, name = ''): Component {
   const s = `${slug} ${name}`.toLowerCase()
@@ -127,67 +80,21 @@ function cover(t: Tile) {
 }
 
 function tileTo(slug: string) {
-  return { path: `/${props.gender}/shop`, query: { category: slug } }
+  return { path: shopAllTo.value, query: { category: slug } }
 }
 
 function mediaUrl(key: string) {
   return key ? resolveMediaUrl(MEDIA_BASE, key) : ''
 }
 
-/** Fill tile BGs with real product photos (category match first, then gender pool). */
-async function hydrateProductCovers(list: Tile[]): Promise<Tile[]> {
-  const poolRes = await pub.products({
-    gender: props.gender,
-    sort: 'popularity',
-    page_size: 48,
-  }).catch(() => ({ data: [] as ListingCard[] }))
-  const pool = ((poolRes as { data?: ListingCard[] }).data || []).filter(p => p.primary_image)
-  const used = new Set<string>()
-  let poolIdx = 0
-
-  function nextPoolUrl(): string {
-    if (!pool.length) return ''
-    for (let i = 0; i < pool.length; i++) {
-      const p = pool[(poolIdx + i) % pool.length]
-      if (!used.has(p.product_id)) {
-        used.add(p.product_id)
-        poolIdx = (poolIdx + i + 1) % pool.length
-        return mediaUrl(p.primary_image)
-      }
-    }
-    // All used — cycle again
-    const p = pool[poolIdx % pool.length]
-    poolIdx++
-    return mediaUrl(p.primary_image)
-  }
-
-  const filled = await Promise.all(list.map(async (t) => {
-    if (t.imageKey) {
-      return { ...t, imageUrl: mediaUrl(t.imageKey) }
-    }
-    try {
-      const res = await pub.products({
-        gender: props.gender,
-        category: t.slug,
-        sort: 'popularity',
-        page_size: 1,
-      })
-      const img = (res.data as ListingCard[] | undefined)?.[0]?.primary_image
-      if (img) return { ...t, imageUrl: mediaUrl(img) }
-    } catch {
-      /* use pool below */
-    }
-    return { ...t, imageUrl: nextPoolUrl() }
-  }))
-
-  return filled
+/** Category tiles use only their own CMS image. Never substitute an unrelated product photo. */
+async function resolveCategoryCovers(list: Tile[]): Promise<Tile[]> {
+  return list.map(t => ({ ...t, imageUrl: t.imageKey ? mediaUrl(t.imageKey) : '' }))
 }
 
-function flattenGenderCats(nodes: Category[], gender: string, out: Tile[] = []): Tile[] {
-  const prefix = `${gender}-`
+function flattenGenderCats(nodes: Category[], gender: string, departmentId: string, out: Tile[] = []): Tile[] {
   for (const n of nodes) {
-    if (n.children?.length) flattenGenderCats(n.children, gender, out)
-    if (n.slug.startsWith(prefix) && n.is_active !== false) {
+    if (!n.parent_id && n.gender_id === departmentId && n.is_active !== false) {
       if (!out.some(x => x.slug === n.slug)) {
         out.push({
           label: n.name,
@@ -197,32 +104,6 @@ function flattenGenderCats(nodes: Category[], gender: string, out: Tile[] = []):
           icon: iconForSlug(n.slug, n.name),
         })
       }
-    }
-  }
-  return out
-}
-
-function flattenNeutrals(nodes: Category[], out: Tile[] = []): Tile[] {
-  for (const n of nodes) {
-    if (n.children?.length) flattenNeutrals(n.children, out)
-    if (NEUTRAL_SLUGS.has(n.slug) && n.is_active !== false && !out.some(x => x.slug === n.slug)) {
-      out.push({
-        label: n.name,
-        slug: n.slug,
-        description: n.description || undefined,
-        imageKey: n.image_key,
-        icon: iconForSlug(n.slug, n.name),
-      })
-    }
-  }
-  return out
-}
-
-function mergeTiles(...lists: Tile[][]): Tile[] {
-  const out: Tile[] = []
-  for (const list of lists) {
-    for (const t of list) {
-      if (!out.some(x => x.slug === t.slug)) out.push(t)
     }
   }
   return out
@@ -241,18 +122,19 @@ function applySeo() {
 async function load() {
   loading.value = true
   applySeo()
-  const fallback = FALLBACK[props.gender] || []
-  let list = fallback
+  let list: Tile[] = []
   try {
-    const tree = await pub.categories()
-    const fromApi = flattenGenderCats(tree || [], props.gender)
-    const neutrals = flattenNeutrals(tree || [])
-    list = mergeTiles(fromApi, neutrals, fallback)
+    const [tree, departments] = await Promise.all([pub.categories(), pub.genders()])
+    const department = departments.find(item => item.code === props.gender)
+    departmentLabel.value = department?.name || HERO[props.gender]?.title || props.gender
+    applySeo()
+    const fromApi = department ? flattenGenderCats(tree || [], props.gender, department.id) : []
+    list = fromApi
   } catch {
-    list = fallback
+    list = []
   }
   try {
-    tiles.value = await hydrateProductCovers(list)
+    tiles.value = await resolveCategoryCovers(list)
   } catch {
     tiles.value = list
   } finally {

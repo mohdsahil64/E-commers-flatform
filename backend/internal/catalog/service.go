@@ -19,12 +19,12 @@ type AuditHook func(ctx context.Context, actorID, action, productID string)
 // Service composes catalog repositories and enforces business rules for
 // product creation, submission and approval.
 type Service struct {
-	tax    *TaxonomyRepository
-	prod   *ProductRepository
-	store  *StorefrontRepository
-	inv    *inventory.Repository
-	audit  AuditHook
-	media  storage.Provider // optional; used to pull remote image URLs during CSV import
+	tax   *TaxonomyRepository
+	prod  *ProductRepository
+	store *StorefrontRepository
+	inv   *inventory.Repository
+	audit AuditHook
+	media storage.Provider // optional; used to pull remote image URLs during CSV import
 	// reader picks a read-replica pool (or the primary) for public storefront
 	// reads. Nil means "use the primary repositories".
 	reader func() *pgxpool.Pool
@@ -76,7 +76,10 @@ func (s *Service) WithStorage(p storage.Provider) *Service {
 // ---- taxonomy passthroughs ----
 
 func (s *Service) Genders(ctx context.Context) ([]Gender, error) { return s.tax.ListGenders(ctx) }
-func (s *Service) Brands(ctx context.Context) ([]Brand, error)   { return s.tax.ListBrands(ctx) }
+func (s *Service) CreateDepartment(ctx context.Context, name, code string, sortOrder int) (string, error) {
+	return s.tax.CreateDepartment(ctx, name, code, sortOrder)
+}
+func (s *Service) Brands(ctx context.Context) ([]Brand, error) { return s.tax.ListBrands(ctx) }
 func (s *Service) Attributes(ctx context.Context) ([]Attribute, error) {
 	return s.tax.ListAttributes(ctx)
 }
@@ -99,6 +102,10 @@ func (s *Service) AdminCategoryTree(ctx context.Context) ([]Category, error) {
 }
 func (s *Service) SetCategoryActive(ctx context.Context, id string, active bool) error {
 	return s.tax.SetCategoryActive(ctx, id, active)
+}
+
+func (s *Service) SetCategoryImageKey(ctx context.Context, id string, imageKey *string) (*Category, error) {
+	return s.tax.SetCategoryImageKey(ctx, id, imageKey)
 }
 
 // ---- storefront ----

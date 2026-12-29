@@ -390,6 +390,7 @@ func registerModules(a *app.App, v1, public, seller, admin, authGroup fiber.Rout
 
 	fulfillmentHandler := fulfillment.NewHandler(shipService, sellerRepo)
 
+	platformsettings.NewHandler(pool).RegisterPublic(public)
 	catalog.NewHandler(catalogService, sellerRepo).RegisterPublic(public)
 	merchandising.NewHandler(merchRepo).RegisterPublic(public)
 	team.NewHandler(teamRepo).RegisterPublic(public)

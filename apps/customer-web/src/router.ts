@@ -14,6 +14,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/women', name: 'women', component: () => import('@/views/GenderLandingView.vue'), props: { gender: 'women' } },
   { path: '/boys', name: 'boys', component: () => import('@/views/GenderLandingView.vue'), props: { gender: 'boys' } },
   { path: '/girls', name: 'girls', component: () => import('@/views/GenderLandingView.vue'), props: { gender: 'girls' } },
+  { path: '/department/:code', name: 'department', component: () => import('@/views/GenderLandingView.vue'), props: (route) => ({ gender: String(route.params.code) }) },
+  { path: '/department/:code/shop', name: 'department-shop', component: () => import('@/views/ListingView.vue'), props: (route) => ({ gender: String(route.params.code) }) },
   { path: '/men/shop', name: 'men-shop', component: () => import('@/views/ListingView.vue'), props: { gender: 'men' } },
   { path: '/women/shop', name: 'women-shop', component: () => import('@/views/ListingView.vue'), props: { gender: 'women' } },
   { path: '/boys/shop', name: 'boys-shop', component: () => import('@/views/ListingView.vue'), props: { gender: 'boys' } },

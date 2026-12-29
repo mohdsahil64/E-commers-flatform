@@ -151,39 +151,27 @@ watch(() => auth.isAuthenticated, loadAddresses)
 </script>
 
 <template>
-  <div class="border-t border-stone-100 bg-[#fff0f3]">
-    <div class="mx-auto flex w-full max-w-7xl items-center gap-1.5 px-3 py-1 sm:px-6 lg:px-8">
-      <button
-        type="button"
-        class="flex min-w-0 flex-1 items-center gap-1 text-left"
-        @click="openSheet"
-      >
-        <MapPin :size="13" class="shrink-0 text-accent" stroke-width="2.25" />
-        <span class="min-w-0 truncate text-[11px] leading-none text-stone-700">
-          <template v-if="defaultAddress">
-            <span class="font-semibold text-ink">Deliver to {{ deliverName }}</span>
-            <span v-if="deliverPlace" class="text-stone-500"> · {{ deliverPlace }}</span>
-          </template>
-          <template v-else-if="!addrLoading">
-            <span class="font-semibold text-ink">Deliver to</span>
-            <span class="text-stone-500"> · Add address</span>
-          </template>
-          <template v-else>
-            <span class="text-stone-400">Loading…</span>
-          </template>
-        </span>
-        <ChevronDown :size="12" class="shrink-0 text-stone-400" />
-      </button>
-      <button
-        type="button"
-        class="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md border border-stone-200 bg-white px-1.5 text-[10px] font-semibold text-ink"
-        @click="openSheet"
-      >
-        <Plus :size="10" class="text-accent" stroke-width="2.5" />
-        {{ defaultAddress ? 'Change' : 'Add' }}
-      </button>
-    </div>
-  </div>
+  <button
+    type="button"
+    class="group inline-flex min-w-0 max-w-[190px] shrink-0 items-center gap-1 rounded-md px-1.5 py-2 text-left text-[#fff8ec] transition-colors hover:bg-white/10 sm:max-w-[230px]"
+    aria-label="Choose delivery address"
+    @click="openSheet"
+  >
+    <MapPin :size="15" class="shrink-0 text-[#e0bd7d]" stroke-width="2.2" />
+    <span class="min-w-0 truncate text-[10px] font-medium leading-tight sm:text-[11px]">
+      <span class="mr-1 text-[#fff8ec]/75">Deliver to</span>
+      <template v-if="defaultAddress">
+        <span class="font-semibold">{{ deliverName }} · {{ deliverPlace }}</span>
+      </template>
+      <template v-else-if="!addrLoading">
+        <span class="font-semibold">Add address</span>
+      </template>
+      <template v-else>
+        <span class="font-semibold">Loading…</span>
+      </template>
+    </span>
+    <ChevronDown :size="12" class="shrink-0 text-[#e0bd7d]" />
+  </button>
 
   <Teleport to="body">
     <div

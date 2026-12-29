@@ -4,7 +4,7 @@ import { RouterLink, useRouter, useRoute } from 'vue-router'
 import {
   LayoutDashboard, Store, Users, Package,
   FolderTree, ShoppingCart, Truck, RotateCcw,
-  CreditCard, Wallet, Ticket, Megaphone, Layers, Image, Box, BarChart3,
+  CreditCard, Wallet, Ticket, Megaphone, Layers, Image, Box, BarChart3, PanelTop,
   KeyRound, Settings, Menu, X, LogOut, LifeBuoy, Headset,
   PanelLeftClose, PanelLeftOpen,
 } from 'lucide-vue-next'
@@ -56,7 +56,6 @@ const groups = [
       { label: 'Sellers',           to: '/sellers',    icon: Store },
       { label: 'Customers',         to: '/customers',  icon: Users },
       { label: 'Products',          to: '/products',   icon: Package },
-      { label: 'Categories',        to: '/categories', icon: FolderTree },
     ],
   },
   {
@@ -79,10 +78,19 @@ const groups = [
     ],
   },
   {
+    title: 'Website Management',
+    links: [
+      { label: 'Header Management', to: '/website/header', icon: PanelTop },
+      { label: 'Banner Management', to: '/banners', icon: Image },
+      { label: 'Shop by Category Management', to: '/categories', icon: FolderTree },
+      { label: 'Homepage Sections Management', to: '/website/content', icon: Layers },
+      { label: 'Footer Management', to: '/website/footer', icon: PanelTop },
+    ],
+  },
+  {
     title: 'Merchandising',
     links: [
       { label: 'Collections', to: '/collections', icon: Layers },
-      { label: 'Banners',     to: '/banners',     icon: Image },
       { label: 'Team & Management', to: '/team',  icon: Users },
       { label: 'Coupons',     to: '/coupons',     icon: Ticket },
       { label: 'Promotions',  to: '/promotions',  icon: Megaphone },
@@ -129,7 +137,7 @@ async function logout() {
 
     <aside
       :class="[
-        'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-stone-200 bg-white transition-[width,transform] duration-200 ease-out lg:static lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex h-screen flex-col border-r border-stone-200 bg-white transition-[width,transform] duration-200 ease-out lg:sticky lg:top-0 lg:self-start lg:translate-x-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         'w-64',
         collapsed ? 'lg:w-[4.25rem]' : 'lg:w-64',

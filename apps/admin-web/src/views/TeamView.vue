@@ -159,6 +159,7 @@ onMounted(async () => { await load(); loading.value = false })
         <!-- Photo -->
         <div>
           <label class="label">Photo</label>
+          <div class="mb-2 rounded-md border border-[#D8C18A] bg-[#FDFBF7] px-3 py-2 text-sm text-stone-700"><strong>Design size: 1000 × 1000 px · Aspect ratio: 1:1 (Square)</strong><p class="mt-0.5 text-xs text-stone-500">Prepare a square portrait image before uploading.</p></div>
           <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" @change="onFileChange" />
           <div class="relative overflow-hidden rounded-lg border-2 border-dashed border-stone-300 bg-stone-50 transition-colors hover:border-stone-400">
             <div v-if="form.photo_preview" class="relative aspect-square w-full">
@@ -168,7 +169,7 @@ onMounted(async () => { await load(); loading.value = false })
             <button v-else type="button" class="flex aspect-square w-full flex-col items-center justify-center gap-2 px-3 text-stone-400" :disabled="uploading" @click="photoInput?.click()">
               <UploadCloud :size="26" />
               <span class="text-sm font-medium text-stone-600">{{ uploading ? 'Uploading…' : 'Upload photo' }}</span>
-              <span class="text-center text-xs text-stone-400">JPG, PNG or WebP</span>
+              <span class="text-center text-xs text-stone-400">1000 × 1000 px · 1:1 · JPG / PNG / WebP</span>
             </button>
           </div>
         </div>

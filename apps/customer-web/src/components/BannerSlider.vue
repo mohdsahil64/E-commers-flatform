@@ -13,14 +13,8 @@ const props = withDefaults(defineProps<{ banners: Banner[]; interval?: number }>
 const router = useRouter()
 const index = ref(0)
 const paused = ref(false)
+const failedImages = ref(new Set<string>())
 let timer: ReturnType<typeof setInterval> | undefined
-
-// Reactively track the mobile breakpoint so the slider swaps between the
-// admin's mobile and desktop banner images when the viewport crosses 640px
-// (e.g. rotating a device or toggling responsive mode), not just on mount.
-const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
-const isMobile = ref(mq ? mq.matches : false)
-function onMqChange(e: MediaQueryListEvent) { isMobile.value = e.matches }
 
 const current = computed(() => props.banners[index.value] || null)
 const many = computed(() => props.banners.length > 1)
@@ -42,11 +36,9 @@ function stop() { if (timer) { clearInterval(timer); timer = undefined } }
 
 onMounted(() => {
   start()
-  mq?.addEventListener('change', onMqChange)
 })
 onUnmounted(() => {
   stop()
-  mq?.removeEventListener('change', onMqChange)
 })
 
 // Build the destination route for a banner from its destination_type + targets.
@@ -56,6 +48,11 @@ function destination(b: Banner): string {
   if (!b) return '/'
   const t = b.destination_type
   const tg = b.targets || {}
+  if (tg.url) {
+    const value = tg.url.trim()
+    if (/^https?:\/\//i.test(value)) return value
+    if (value.startsWith('/')) return value
+  }
   switch (t) {
     case 'product':    return tg.slug ? `/product/${tg.slug}` : '/'
     case 'seller':     return tg.slug ? `/seller/${tg.slug}` : '/'
@@ -85,7 +82,9 @@ function destination(b: Banner): string {
 
 function open(b: Banner) {
   const to = destination(b)
-  if (to && to !== '/') router.push(to)
+  if (!to || to === '/') return
+  if (/^https?:\/\//i.test(to)) { window.location.assign(to); return }
+  router.push(to)
 }
 
 // Banners whose image already contains its own headline/CTA can opt out of the
@@ -96,20 +95,28 @@ function hasOverlay(b: Banner): boolean {
 
 // CTA button label is admin-configurable per banner via targets.cta_label.
 // Falls back to a sensible default when the admin leaves it blank.
+function hasDestination(b: Banner): boolean {
+  return destination(b) !== '/'
+}
+
 function ctaLabel(b: Banner): string {
   const label = (b.targets || {}).cta_label
   return (typeof label === 'string' && label.trim()) ? label.trim() : 'Shop now'
 }
 
-// Prefer the admin's mobile image on small screens, desktop image otherwise.
-function imageFor(b: Banner): string {
-  const key = isMobile.value && b.mobile_image_key ? b.mobile_image_key : b.image_key
+// Website banners can use separate desktop and mobile-browser artwork.
+// App-specific banner assets remain independent in the future App Management area.
+function onImageError(b: Banner) { failedImages.value.add(b.id) }
+
+function resolveBannerImage(key: string): string {
   if (!key) return ''
-  // Local/public assets (e.g. /banners/banner1.jpg) and absolute URLs render
-  // directly; storage keys resolve against the media base.
+  // Local/public assets and absolute URLs render directly; storage keys resolve against media.
   if (key.startsWith('/') || key.startsWith('http')) return key
   return resolveMediaUrl(MEDIA_BASE, key)
 }
+// Either website image is sufficient. When only one variant is uploaded, use it as the fallback at both viewport sizes.
+function imageFor(b: Banner): string { return resolveBannerImage(b.image_key || b.mobile_image_key) }
+function mobileImageFor(b: Banner): string { return resolveBannerImage(b.mobile_image_key || b.image_key) }
 
 // Basic touch swipe support.
 let touchStartX = 0
@@ -123,15 +130,15 @@ function onTouchEnd(e: TouchEvent) {
 
 <template>
   <section
-    class="relative overflow-hidden rounded-2xl bg-stone-100"
+    class="relative w-full overflow-hidden rounded-2xl bg-[#FDFBF7]"
     aria-label="Featured banners"
     @mouseenter="paused = true"
     @mouseleave="paused = false"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <div class="relative h-40 xs:h-44 sm:h-64 lg:h-80">
-      <!-- Slides (crossfade) -->
+    <div class="relative aspect-[4/5] w-full overflow-hidden sm:aspect-[16/9]">
+      <!-- A fixed 16:9 frame keeps the page height stable while the auto-slider changes slides. -->
       <transition-group name="banner-fade">
         <button
           v-for="(b, i) in banners"
@@ -139,34 +146,51 @@ function onTouchEnd(e: TouchEvent) {
           :key="b.id"
           type="button"
           class="absolute inset-0 block h-full w-full text-left"
+          :class="hasDestination(b) ? 'cursor-pointer' : 'cursor-default'"
           :aria-label="b.title || 'Banner'"
           @click="open(b)"
         >
-          <img
-            v-if="imageFor(b)"
-            :src="imageFor(b)"
-            :alt="b.title"
-            class="h-full w-full"
-            :class="hasOverlay(b) ? 'object-cover' : 'object-cover sm:object-contain'"
-            :loading="i === 0 ? 'eager' : 'lazy'"
-          />
-          <div v-else class="h-full w-full bg-gradient-to-br from-stone-800 to-stone-900" />
+          <template v-if="(imageFor(b) || mobileImageFor(b)) && !failedImages.has(b.id)">
+            <img
+              :src="imageFor(b)"
+              :alt="b.title"
+              class="hidden h-full w-full object-contain sm:block"
+              :loading="i === 0 ? 'eager' : 'lazy'"
+              @error="onImageError(b)"
+            />
+            <img
+              :src="mobileImageFor(b)"
+              :alt="b.title"
+              class="block h-full w-full object-contain sm:hidden"
+              :loading="i === 0 ? 'eager' : 'lazy'"
+              @error="onImageError(b)"
+            />
+          </template>
+          <div v-else class="flex h-full w-full items-center justify-center bg-[#FDFBF7] text-sm text-stone-400">Banner image unavailable</div>
 
           <!-- Overlay content (skipped for image-only banners that bake in
                their own text, e.g. a designed promo image) -->
           <div
             v-if="hasOverlay(b)"
-            class="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-black/20 to-transparent p-4 sm:p-8 lg:p-10"
+            class="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"
           >
-            <p v-if="b.subtitle" class="mb-1 text-[10px] font-medium uppercase tracking-widest text-white/70 sm:mb-2 sm:text-xs">
-              {{ b.subtitle }}
-            </p>
-            <h2 v-if="b.title" class="max-w-xl text-lg font-semibold leading-tight text-white sm:text-2xl lg:text-3xl">
-              {{ b.title }}
-            </h2>
-            <span class="mt-3 inline-flex w-fit items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-medium text-white sm:mt-4 sm:px-5 sm:py-2.5 sm:text-sm">
-              {{ ctaLabel(b) }} <ArrowRight :size="15" />
-            </span>
+            <div
+              class="absolute flex max-w-[75%] flex-col text-left"
+              :style="{
+                left: Math.min(85, Math.max(0, Number((b.targets || {}).overlay_x ?? 8))) + '%',
+                top: Math.min(85, Math.max(0, Number((b.targets || {}).overlay_y ?? 65))) + '%',
+              }"
+            >
+              <p v-if="b.subtitle" class="mb-1 sm:mb-2" :style="{ fontFamily: (b.targets || {}).subtitle_font_family || 'Outfit', fontSize: ((b.targets || {}).subtitle_font_size || '14') + 'px', fontWeight: (b.targets || {}).subtitle_font_weight || '400', color: (b.targets || {}).subtitle_color || '#FFFFFF' }">
+                {{ b.subtitle }}
+              </p>
+              <h2 v-if="b.title" class="max-w-xl leading-tight" :style="{ fontFamily: (b.targets || {}).title_font_family || 'Outfit', fontSize: `clamp(16px, 3vw, ${((b.targets || {}).title_font_size || '36')}px)`, fontWeight: (b.targets || {}).title_font_weight || '700', color: (b.targets || {}).title_color || '#FFFFFF' }">
+                {{ b.title }}
+              </h2>
+              <span v-if="hasDestination(b)" class="mt-3 inline-flex w-fit items-center gap-2 rounded-md px-4 py-2 sm:mt-4 sm:px-5 sm:py-2.5" :style="{ fontFamily: (b.targets || {}).cta_font_family || 'Outfit', fontSize: ((b.targets || {}).cta_font_size || '14') + 'px', fontWeight: (b.targets || {}).cta_font_weight || '600', color: (b.targets || {}).cta_text_color || '#FFFFFF', backgroundColor: (b.targets || {}).cta_bg_color || '#641E2B' }">
+                {{ ctaLabel(b) }} <ArrowRight :size="15" />
+              </span>
+            </div>
           </div>
         </button>
       </transition-group>
